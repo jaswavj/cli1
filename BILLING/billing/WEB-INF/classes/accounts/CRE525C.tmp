@@ -1,0 +1,4595 @@
+package accounts;  
+import java.sql.*;
+import java.util.*;
+import java.text.*;
+
+import com.sun.rowset.*;
+import javax.sql.rowset.*;
+
+
+
+public class StatementBean
+{
+ 
+   public StatementBean()
+   {}
+   
+	public Connection check() throws java.sql.SQLException
+	   	{
+		return util.DBConnectionManager.getConnectionFromPool();
+		}
+
+//................................................................................................
+//................................................................................................
+
+
+public Vector getBankCashHeads(int orgid,int cash_group,int bank_group)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		Vector major = new Vector();
+
+		pt = con.prepareStatement("select id,name from acc_config_head where  is_group = ?  and org_id = ?  and ( type_id = ? or type_id = ? )  ");
+		pt.setBoolean(1,false);
+		pt.setInt(2,orgid);
+		pt.setInt(3,cash_group);
+		pt.setInt(4,bank_group);
+	 	rs = pt.executeQuery();
+		while(rs.next())
+			{
+			Vector sub = new Vector();
+			sub.addElement(rs.getString(1));
+			sub.addElement(rs.getString(2));
+			major.addElement(sub);
+			}
+		return major;
+		} 
+	finally
+		{
+		if (pt != null)
+			{
+			try	 { pt.close(); } catch (SQLException e) { ; }
+			pt = null;
+			}
+			
+		if (rs != null)
+			{
+			try	 { rs.close(); } catch (SQLException e) { ; }
+			rs = null;
+			}
+			    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}//end of method
+	
+
+public double getOpeningBalance(int head_id,String date) throws Exception
+    {
+	Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try
+	   {
+
+	   con						= util.DBConnectionManager.getConnectionFromPool();
+	   double amt = 0;
+
+	   int period_id  	= -1;
+	   int org_id     	= -1;
+	   double opn_bal	= 0;
+
+	   pt = con.prepareStatement("select period_id,org_id,opn_Dr-opn_Cr from acc_config_head  where  id = ?");
+	   pt.setInt(1,head_id);
+	   rs = pt.executeQuery();
+	   if(rs.next())
+	       {
+		   period_id 	= rs.getInt(1);
+		   org_id 		= rs.getInt(2);
+		   opn_bal		= rs.getDouble(3);
+	       }
+		int date_period = -1;
+	
+		pt = con.prepareStatement("select id from acc_config_org_periods where period_start <= ? and period_end >= ? and orgid = ?");
+		pt.setString(1,date);
+		pt.setString(2,date);
+		pt.setInt(3,org_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+		date_period 	= rs.getInt(1);
+
+		if(date_period >= period_id)
+		amt = opn_bal;
+
+		pt = con.prepareStatement("select sum(amt) from acc_trans a,acc_trans_db b where a.id = b.tid and b.headid = ? and a.user_date < ? AND a.bounced_cheque=0");
+		pt.setInt(1,head_id);
+		pt.setString(2,date);
+		rs = pt.executeQuery();
+		if(rs.next())
+		amt += rs.getDouble(1);
+
+		pt = con.prepareStatement("select sum(amt) from acc_trans a,acc_trans_cr b where a.id = b.tid and b.headid = ? and a.user_date < ? AND a.bounced_cheque=0");
+		pt.setInt(1,head_id);
+		pt.setString(2,date);
+		rs = pt.executeQuery();
+		if(rs.next())
+		amt = amt- rs.getDouble(1);
+
+		return amt;
+
+		}
+	finally
+		{
+		if (pt != null)
+			{
+			try	 { pt.close(); } catch (SQLException e) { ; }
+			pt = null;
+			}
+	
+		if (rs != null)
+			{
+			try	 { rs.close(); } catch (SQLException e) { ; }
+			rs = null;
+			}
+	
+		if(con!= null)
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;
+			}
+		}
+	
+	}
+
+//////////////////////////////////////////////
+public double getClosingBalance(int head_id,String date) throws Exception
+	{
+	Connection con 		= null;
+	PreparedStatement pt= null;
+	ResultSet rs		= null;
+	try
+		{
+
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		double amt = 0;
+
+		int period_id  	= -1;
+		int org_id     	= -1;
+		double opn_bal	= 0;
+	
+		pt = con.prepareStatement("select period_id,org_id,opn_Dr-opn_Cr from acc_config_head  where  id = ?");
+		
+		pt.setInt(1,head_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+			{
+			period_id 	= rs.getInt(1);
+			org_id 		= rs.getInt(2);
+			opn_bal		= rs.getDouble(3);
+			}
+
+		int date_period = -1;
+		
+		pt = con.prepareStatement("select id,period_start,period_end from acc_config_org_periods where period_start <= ? and period_end >= ? and orgid = ?");
+		pt.setString(1,date);
+		pt.setString(2,date);
+		pt.setInt(3,org_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+			{
+			date_period 	= rs.getInt(1);
+			}
+
+		if(date_period >= period_id)
+			amt = opn_bal;
+
+	
+		pt = con.prepareStatement("select sum(amt) from acc_trans a,acc_trans_db b where a.id = b.tid and b.headid = ? and a.period_id = ? AND a.bounced_cheque=0");
+		pt.setInt(1,head_id);
+		pt.setInt(2,date_period);
+		rs = pt.executeQuery();
+		if(rs.next())
+			amt += rs.getDouble(1);
+	
+		pt = con.prepareStatement("select sum(amt) from acc_trans a,acc_trans_cr b where a.id = b.tid and b.headid = ? and a.period_id = ? AND a.bounced_cheque=0");
+		pt.setInt(1,head_id);
+		pt.setInt(2,date_period);
+		rs = pt.executeQuery();
+		if(rs.next())
+			amt = amt- rs.getDouble(1);
+	
+		return amt;
+		}
+	
+	finally
+		{
+		if (pt != null)
+			{
+			try	 { pt.close(); } catch (SQLException e) { ; }
+			pt = null;
+			}
+	
+		if (rs != null)
+			{
+			try	 { rs.close(); } catch (SQLException e) { ; }
+			rs = null;
+			}
+	
+		if(con!= null)
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;
+			}
+		}
+	
+	}
+
+///////////////////////////////////////////////
+public double getHeadTotalOpeningBalance(int org_id,int period_id) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+
+		double open_bal	= 0;
+		/*
+		pt = con.prepareStatement("select sum(a.open_bal) from acc_trans_period_totals a,acc_config_head b where a.head_id=b.id and b.org_id=? and a.period_id=? and a.open_bal!=0");
+		pt.setInt(1,org_id);
+		pt.setInt(2,period_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+			open_bal	= rs.getDouble(1);
+		*/
+
+		pt = con.prepareStatement("select sum(opn_Dr),sum(opn_Cr) from acc_config_head  where period_id=? and org_id=?");
+		pt.setInt(1,period_id);
+		pt.setInt(2,org_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+			open_bal	= (rs.getDouble(1) - rs.getDouble(2));
+
+		return open_bal;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+
+		if(con!= null)
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;
+			}
+		}
+	}
+
+/////////////////////////////////////////////
+public Vector getDebitTransaction(int head_id,String date) throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	Vector trans = new Vector();
+
+	pt = con.prepareStatement("select distinct a.id,c.amt,e.code,a.vrno,b.name,a.vpat from acc_trans a,acc_config_head b,acc_trans_db c,acc_trans_cr d,acc_config_vrtypes e where a.id = c.tid and a.id = d.tid and b.id = d.headid and e.vid = a.vrtype and c.headid = ? and a.user_date = ? AND a.bounced_cheque=0");
+	pt.setInt(1,head_id);
+	pt.setString(2,date);
+	rs = pt.executeQuery();
+
+	int tid = 0;
+
+	while(rs.next())
+		{
+
+		int temp_id = rs.getInt(1);
+
+		if(tid==temp_id)
+			continue;
+		else
+			tid = temp_id;
+
+
+		Vector sub = new Vector();
+		sub.addElement(rs.getString(2));
+
+		sub.addElement(rs.getString(3));
+		sub.addElement(rs.getString(4));
+		sub.addElement(rs.getString(5));
+		sub.addElement(rs.getString(6));
+
+		trans.addElement(sub);
+
+		}
+
+	return trans;
+
+	}
+
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+
+public Vector getCreditTransaction(int head_id,String date) throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	
+	Vector trans = new Vector();
+
+	pt = con.prepareStatement("select distinct a.id,c.amt,e.code,a.vrno,b.name,a.vpat from acc_trans a,acc_config_head b,acc_trans_cr c,acc_trans_db d,acc_config_vrtypes e where a.id = c.tid and a.id = d.tid and b.id = d.headid and e.vid = a.vrtype and c.headid = ? and a.user_date = ? AND a.bounced_cheque=0");
+	pt.setInt(1,head_id);
+	pt.setString(2,date);
+	rs = pt.executeQuery();
+
+	int tid = 0;
+
+	while(rs.next())
+		{
+
+		int temp_id = rs.getInt(1);
+
+		if(tid==temp_id)
+			continue;
+		else
+			tid = temp_id;
+
+		Vector sub = new Vector();
+		sub.addElement(rs.getString(2));
+
+		sub.addElement(rs.getString(3));
+		sub.addElement(rs.getString(4));
+		sub.addElement(rs.getString(5));
+		sub.addElement(rs.getString(6));
+
+		trans.addElement(sub);
+
+		}
+
+	return trans;
+
+
+
+	}
+	finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+////////////..........................
+public int InsertBankReconcilliation(int year,int month,String bank,double close_bal,double unpre_chq,double cre_amt,double first_tot,double deb_amt,double dep_amt,double second_tot,double rec_state,double bank_bal,double different,int userid)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		
+		pt = con.prepareStatement("insert into acc_bank_reconcilliation values(null,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)");
+		pt.setInt(1,year);
+		pt.setInt(2,month);
+		pt.setInt(3,getBankId(bank.trim()));
+		pt.setDouble(4,close_bal);
+		pt.setDouble(5,unpre_chq);
+		pt.setDouble(6,cre_amt);
+		pt.setDouble(7,first_tot);
+		pt.setDouble(8,deb_amt);
+		pt.setDouble(9,dep_amt);
+		pt.setDouble(10,second_tot);
+		pt.setDouble(11,rec_state);
+		pt.setDouble(12,bank_bal);
+		pt.setDouble(13,different);
+		pt.setInt(14,userid);
+		pt.setDate(15,new java.sql.Date(System.currentTimeMillis()));
+		pt.setTime(16,new java.sql.Time(System.currentTimeMillis()));
+		pt.execute();
+		
+		int reconcilliation_id	= 0;	
+		pt = con.prepareStatement("select max(id) from acc_bank_reconcilliation");
+		rs = pt.executeQuery();
+		if(rs.next())
+			reconcilliation_id	= rs.getInt(1);
+
+		//con.commit();
+		
+		return reconcilliation_id;
+		}
+	catch(Exception e)
+		{
+		System.out.println("Error While Reconcillation Entry : "+e);
+		//con.rollback();
+		return 0;
+		}
+	finally
+		{
+		if (pt != null)
+			{
+			try	 { pt.close(); } catch (SQLException e) { ; }
+			pt = null;
+			}
+	
+		if (rs != null)
+			{
+			try	 { rs.close(); } catch (SQLException e) { ; }
+			rs = null;
+			}
+		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}	
+	}
+////////////////..................	
+public Vector getBetDateDebitTransaction(int head_id,String date,String date1) throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	Vector trans = new Vector();
+
+	pt = con.prepareStatement("select distinct a.id,c.amt,e.code,a.vrno,b.name,a.vpat from acc_trans a,acc_config_head b,acc_trans_db c,acc_trans_cr d,acc_config_vrtypes e where a.id = c.tid and a.id = d.tid and b.id = d.headid and e.vid = a.vrtype and c.headid = ? and a.user_date between ? and ? AND a.bounced_cheque=0");//bdd
+	pt.setInt(1,head_id);
+	pt.setString(2,date);
+	pt.setString(3,date1);
+	rs = pt.executeQuery();
+
+	int tid = 0;
+
+	while(rs.next())
+		{
+
+		int temp_id = rs.getInt(1);
+
+		if(tid==temp_id)
+			continue;
+		else
+			tid = temp_id;
+
+
+		Vector sub = new Vector();
+		sub.addElement(rs.getString(2));
+
+		sub.addElement(rs.getString(3));
+		sub.addElement(rs.getString(4));
+		sub.addElement(rs.getString(5));
+		sub.addElement(rs.getString(6));
+
+		trans.addElement(sub);
+
+		}
+
+	return trans;
+
+	}
+
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+
+public Vector getBetDateCreditTransaction(int head_id,String date,String date1) throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	Vector trans = new Vector();
+
+	pt = con.prepareStatement("select distinct a.id,c.amt,e.code,a.vrno,b.name,a.vpat from acc_trans a,acc_config_head b,acc_trans_cr c,acc_trans_db d,acc_config_vrtypes e where a.id = c.tid and a.id = d.tid and b.id = d.headid and e.vid = a.vrtype and c.headid = ? and a.user_date between ? and ? AND a.bounced_cheque=0");
+	pt.setInt(1,head_id);
+	pt.setString(2,date);
+	pt.setString(3,date1);
+	rs = pt.executeQuery();
+
+	int tid = 0;
+
+	while(rs.next())
+		{
+
+		int temp_id = rs.getInt(1);
+
+		if(tid==temp_id)
+			continue;
+		else
+			tid = temp_id;
+
+		Vector sub = new Vector();
+		sub.addElement(rs.getString(2));
+
+		sub.addElement(rs.getString(3));
+		sub.addElement(rs.getString(4));
+		sub.addElement(rs.getString(5));
+		sub.addElement(rs.getString(6));
+
+		trans.addElement(sub);
+
+		}
+
+	return trans;
+
+
+
+	}
+	finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+/////////////////........................ hide on 2016-12-14
+
+
+/*public HashMap Reconcillation(String date1,String date2,int org_id)throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+int trans_id=0;
+HashMap major = new HashMap();
+
+	int count = 0;
+
+	pt = con.prepareStatement("select a.id,d.code,a.vrno,a.vpat,b.id,e.name,b.amt,c.id,f.name,c.amt,date_format(a.user_date,'%d/%m/%Y') from (acc_trans a left join acc_trans_db b on a.id and b.tid left join acc_trans_cr c on  b.tid = c.tid),acc_config_vrtypes d,acc_config_head e,acc_config_head f where a.id = b.tid and a.vrtype=d.vid and b.headid=e.id and c.headid=f.id and a.user_date between ? and ? and f.org_id = ? and e.org_id = ? order by a.user_date");
+	pt.setString(1,date1);
+	pt.setString(2,date2);
+	pt.setInt(3,org_id);
+	pt.setInt(4,org_id);
+
+	rs = pt.executeQuery();
+	while(rs.next())
+		{
+		int temp_trans =rs.getInt(1);
+
+		if(trans_id != temp_trans)
+			{
+
+		trans_id = temp_trans;
+
+		Vector maj_vec = new Vector();
+		Vector trans_detail = new Vector();
+		trans_detail.addElement(rs.getString(11));
+		trans_detail.addElement(rs.getString(2)+" "+rs.getString(3));
+		trans_detail.addElement(rs.getString(4));
+
+		Hashtable db_hash = new Hashtable();
+		Hashtable cr_hash = new Hashtable();
+
+		maj_vec.addElement(trans_detail);
+		maj_vec.addElement(db_hash);
+		maj_vec.addElement(cr_hash);
+		maj_vec.addElement(count+"");
+
+
+		major.put(""+trans_id,maj_vec);
+
+		count++;
+
+			}
+
+
+
+		Vector maj_vec 		=  (Vector)major.get(""+trans_id);
+
+		Hashtable db_hash	= (Hashtable)maj_vec.elementAt(1);
+		Hashtable cr_hash	= (Hashtable)maj_vec.elementAt(2);
+
+		Vector db_details 	= new Vector();
+		db_details.addElement(rs.getString(6));
+		db_details.addElement(rs.getString(7));
+
+		Vector cr_details 	= new Vector();
+		cr_details.addElement(rs.getString(9));
+		cr_details.addElement(rs.getString(10));
+
+
+		db_hash.put(rs.getString(5),db_details);
+		cr_hash.put(rs.getString(8),cr_details);
+
+
+
+	}// end of while loop
+return major;
+
+	}
+	finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public void update_reconcillation(int trans_id,Vector debit,Vector credit,String date_db,boolean check)throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+
+
+	if(debit.size()!=0)
+		{
+System.out.println("Check by arasu");
+		for(int i=0;i<debit.size();i++)
+			{
+System.out.println("Inside Debit");
+			Vector temp = (Vector)debit.elementAt(i);
+			int id		= Integer.parseInt(temp.elementAt(0).toString());
+			int old_headid	= Integer.parseInt(temp.elementAt(1).toString());
+			int new_headid	= Integer.parseInt(temp.elementAt(2).toString());
+			double amt	= Double.parseDouble(temp.elementAt(3).toString());
+
+			pt = con.prepareStatement("update acc_trans_db set headid=? where id=? and tid=? and headid=?");
+			pt.setInt(1,new_headid);
+			pt.setInt(2,id);
+			pt.setInt(3,trans_id);
+			pt.setInt(4,old_headid);
+			pt.executeUpdate();
+			
+
+			pt = con.prepareStatement("update acc_config_head set ldgr_total = ldgr_total -  ? where id = ? ");
+			pt.setDouble(1,amt);
+			pt.setInt(2,old_headid);
+			pt.executeUpdate();
+			
+
+			pt = con.prepareStatement("update acc_config_head set ldgr_total = ldgr_total +  ? where id = ? ");
+			pt.setDouble(1,amt);
+			pt.setInt(2,new_headid);
+			pt.executeUpdate();
+			
+
+			}///End of For Loop for Debit
+
+		}///End of If Loop for Debit
+
+	if(credit.size()!=0)
+		{
+		for(int i=0;i<credit.size();i++)
+			{
+System.out.println("Inside Credit");
+			Vector temp = (Vector)credit.elementAt(i);
+			int id		= Integer.parseInt(temp.elementAt(0).toString());
+			int old_headid	= Integer.parseInt(temp.elementAt(1).toString());
+			int new_headid	= Integer.parseInt(temp.elementAt(2).toString());
+			double amt	= Double.parseDouble(temp.elementAt(3).toString());
+
+			pt = con.prepareStatement("update acc_trans_cr set headid=? where id=? and tid=? and headid=?");
+			pt.setInt(1,new_headid);
+			pt.setInt(2,id);
+			pt.setInt(3,trans_id);
+			pt.setInt(4,old_headid);
+			pt.executeUpdate();
+			
+
+			pt = con.prepareStatement("update acc_config_head set ldgr_total = ldgr_total +  ? where id = ? ");
+			pt.setDouble(1,amt);
+			pt.setInt(2,old_headid);
+			pt.executeUpdate();
+			
+
+			pt = con.prepareStatement("update acc_config_head set ldgr_total = ldgr_total -  ? where id = ? ");
+			pt.setDouble(1,amt);
+			pt.setInt(2,new_headid);
+			pt.executeUpdate();
+			
+
+			}///End of For Loop for Credit
+
+		}///End of If Loop for Credit
+
+	if(check)
+		{
+System.out.println("Inside Date Change");
+		pt = con.prepareStatement("update acc_trans set user_date=? where id=?");
+		pt.setString(1,date_db);
+		pt.setInt(2,trans_id);
+		pt.executeUpdate();
+		
+
+
+
+		StringTokenizer stk 	= 	new StringTokenizer(date_db,"/");
+
+		int yy			=	Integer.parseInt(stk.nextToken());
+		int mm			=	Integer.parseInt(stk.nextToken());
+		int dd			=	Integer.parseInt(stk.nextToken());
+
+		Calendar cal		= 	new GregorianCalendar();
+		cal.set(yy,mm-1,dd);
+
+		java.util.Date date	=	cal.getTime();
+
+
+		String year 	  = new java.text.SimpleDateFormat ("yyyy").format(date);
+		String month 	  = new java.text.SimpleDateFormat ("MM").format(date);
+		String day	  = new java.text.SimpleDateFormat ("dd").format(date);
+		String day_week   = new java.text.SimpleDateFormat ("EEEE").format(date);
+		String day_year   = new java.text.SimpleDateFormat ("D").format(date);
+		String day_month  = new java.text.SimpleDateFormat ("F").format(date);
+		String week_year  = new java.text.SimpleDateFormat ("w").format(date);
+		String week_month = new java.text.SimpleDateFormat ("W").format(date);
+
+
+
+		pt = con.prepareStatement("update acc_trans_details set year=?,month=?,day=?,day_week =?,day_month = ?,day_year = ?,week_year = ?,week_month = ?  where trans_id = ?");
+        		pt.setString(1,year);
+        		pt.setString(2,month);
+        		pt.setString(3,day);
+       		pt.setString(4,day_week);
+        		pt.setString(5,day_month);
+        		pt.setString(6,day_year);
+        		pt.setString(7,week_year);
+        		pt.setString(8,week_month);
+		pt.setInt(9,trans_id);
+		pt.executeUpdate();
+		
+		con.commit();
+		}
+		}
+	catch(Exception e)
+		{
+		System.out.println("Error "+e);
+		con.rollback();
+		throw e;	
+		}
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+
+public void update_reconcillation(int trans_id,Vector debit,Vector credit,String date_db,boolean check,String nar,int no,double amount,int uid)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();	
+
+		if(debit.size()!=0)
+			{
+			for(int i=0;i<debit.size();i++)
+				{
+System.out.println("Inside Debit");
+				Vector temp = (Vector)debit.elementAt(i);
+				int id		= Integer.parseInt(temp.elementAt(0).toString());
+				int old_headid	= Integer.parseInt(temp.elementAt(1).toString());
+				int new_headid	= Integer.parseInt(temp.elementAt(2).toString());
+				double amt	= Double.parseDouble(temp.elementAt(3).toString());
+
+				pt = con.prepareStatement("update acc_trans_db set headid=?,amt=? where id=? and tid=? and headid=? ");
+				pt.setInt(1,new_headid);
+				pt.setDouble(2,amount);
+				pt.setInt(3,id);
+				pt.setInt(4,trans_id);
+				pt.setInt(5,old_headid);
+				pt.executeUpdate();
+			
+
+				pt = con.prepareStatement("update acc_config_head set ldgr_total = ldgr_total -  ? where id = ? ");
+				pt.setDouble(1,amt);
+				pt.setInt(2,old_headid);
+				pt.executeUpdate();
+				
+	
+				pt = con.prepareStatement("update acc_config_head set ldgr_total = ldgr_total +  ? where id = ? ");
+				pt.setDouble(1,amount);
+				pt.setInt(2,new_headid);
+				pt.executeUpdate();
+			
+				}///End of For Loop for Debit
+
+			}///End of If for Debit
+
+		if(credit.size()!=0)
+			{
+			for(int i=0;i<credit.size();i++)
+				{
+System.out.println("Inside Credit");
+				Vector temp = (Vector)credit.elementAt(i);
+				int id		= Integer.parseInt(temp.elementAt(0).toString());
+				int old_headid	= Integer.parseInt(temp.elementAt(1).toString());
+				int new_headid	= Integer.parseInt(temp.elementAt(2).toString());
+				double amt	= Double.parseDouble(temp.elementAt(3).toString());
+
+				pt = con.prepareStatement("update acc_trans_cr set headid=?,amt=? where id=? and tid=? and headid=?");
+				pt.setInt(1,new_headid);
+				pt.setDouble(2,amount);
+				pt.setInt(3,id);
+				pt.setInt(4,trans_id);
+				pt.setInt(5,old_headid);
+				pt.executeUpdate();
+			
+				pt = con.prepareStatement("update acc_config_head set ldgr_total = ldgr_total +  ? where id = ? ");
+				pt.setDouble(1,amt);
+				pt.setInt(2,old_headid);
+				pt.executeUpdate();
+				
+				pt = con.prepareStatement("update acc_config_head set ldgr_total = ldgr_total -  ? where id = ? ");
+				pt.setDouble(1,amount);
+				pt.setInt(2,new_headid);
+				pt.executeUpdate();
+				
+				}///End of For Loop for Credit
+
+			}///End of If Loop for Credit
+
+		if(check)
+			{
+System.out.println("Inside Date Change");
+			pt = con.prepareStatement("update acc_trans set user_date=? where id=?");
+			pt.setString(1,date_db);
+			//pt.setString(2,vpat);
+			pt.setInt(2,trans_id);
+			pt.executeUpdate();
+
+			StringTokenizer stk 	= 	new StringTokenizer(date_db,"/");
+	
+			int yy			=	Integer.parseInt(stk.nextToken());
+			int mm			=	Integer.parseInt(stk.nextToken());
+			int dd			=	Integer.parseInt(stk.nextToken());
+	
+			Calendar cal		= 	new GregorianCalendar();
+			cal.set(yy,mm-1,dd);
+	
+			java.util.Date date	=	cal.getTime();
+
+			String year 	  = new java.text.SimpleDateFormat ("yyyy").format(date);
+			String month 	  = new java.text.SimpleDateFormat ("MM").format(date);
+			String day	  	  = new java.text.SimpleDateFormat ("dd").format(date);
+			String day_week   = new java.text.SimpleDateFormat ("EEEE").format(date);
+			String day_year   = new java.text.SimpleDateFormat ("D").format(date);
+			String day_month  = new java.text.SimpleDateFormat ("F").format(date);
+			String week_year  = new java.text.SimpleDateFormat ("w").format(date);
+			String week_month = new java.text.SimpleDateFormat ("W").format(date);
+	
+			pt = con.prepareStatement("update acc_trans_details set year=?,month=?,day=?,day_week =?,day_month = ?,day_year = ?,week_year = ?,week_month = ?  where trans_id = ?");
+	        pt.setString(1,year);
+	        pt.setString(2,month);
+	        pt.setString(3,day);
+	       	pt.setString(4,day_week);
+	        pt.setString(5,day_month);
+	        pt.setString(6,day_year);
+	        pt.setString(7,week_year);
+	        pt.setString(8,week_month);
+			pt.setInt(9,trans_id);
+			pt.executeUpdate();
+			}
+
+		pt = con.prepareStatement("update acc_trans set vrno=?,vpat=?,vamt=?,edited_uid=?,edited_date=?,edited_time=? where id = ?");
+	    pt.setInt(1,no);
+	    pt.setString(2,nar);
+	    pt.setDouble(3,amount);
+	    pt.setInt(4,uid);
+	    pt.setDate(5,new java.sql.Date(System.currentTimeMillis()));
+		pt.setTime(6,new java.sql.Time(System.currentTimeMillis()));
+		pt.setInt(7,trans_id);
+		pt.executeUpdate();
+		con.commit();	
+		}
+	catch(Exception e)
+		{
+		System.out.println("Error "+e);
+		con.rollback();
+		throw e;	
+		}
+	finally
+		{
+		if (rs != null)
+			{
+	  		try	 { rs.close(); } catch (SQLException e) { ; }
+	  		rs = null;
+			}
+			
+		if (pt != null)
+			{
+	  		try	 { pt.close(); } catch (SQLException e) { ; }
+	  		pt = null;
+			}
+			    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}*/
+
+/*public ResultSet getAccountingPeriods(int org_id) throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try
+		{
+	
+		con					= util.DBConnectionManager.getConnectionFromPool();
+
+	 pt = con.prepareStatement("select date_format(period_start,'%d/%m/%Y'),date_format(period_end,'%d/%m/%Y'),date_format(period_start,'%Y/%m/%d'),date_format(period_end,'%Y/%m/%d'),id from acc_config_org_periods where orgid = ?");
+	pt.setInt(1,org_id);
+	CachedRowSet crs = new CachedRowSetImpl();
+	crs.populate(pt.executeQuery());	
+	return crs ;
+
+
+	}
+
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+*/
+
+///////////////////////////////////////.........................................................................
+
+public Vector getAccountingPeriods1(int org_id) throws Exception
+{
+	Connection con          =null;
+	PreparedStatement pt    =null;
+	ResultSet rs            =null;
+	try
+	{
+		con           =util.DBConnectionManager.getConnectionFromPool();
+		Vector vec =new Vector();
+		pt = con.prepareStatement("select date_format(period_start,'%d/%m/%Y'),date_format(period_end,'%d/%m/%Y'),date_format(period_start,'%Y/%m/%d'),date_format(period_end,'%Y/%m/%d'),id from acc_config_org_periods where orgid = ?");
+		pt.setInt(1,org_id);
+		rs=pt.executeQuery();
+		while(rs.next())
+		{
+		
+			Vector vec1 =new Vector();
+			vec1.addElement(rs.getString(1));
+			vec1.addElement(rs.getString(2));
+			vec1.addElement(rs.getString(3));
+			vec1.addElement(rs.getString(4));
+			vec1.addElement(rs.getString(5));
+			vec.addElement(vec1);
+					
+	}
+	return vec;
+
+	}
+	finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+
+}
+
+//////////////////////////////////////...........................................................................
+	public String getOrgName(int id) throws Exception
+		{
+			Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+
+	 pt = con.prepareStatement("select name from acc_config_organisation where id = ?");
+	pt.setInt(1,id);
+	 rs = pt.executeQuery();
+	if(rs.next())
+
+		return 	rs.getString(1);
+
+	else
+		return null;
+
+
+		}
+
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public Hashtable getHeadTotals(String type,String start_db,String end_db,boolean is_period,int period_id,int org_id) throws Exception
+{
+Connection con 			= null;
+PreparedStatement pt	= null;
+ResultSet rs			= null;
+try
+	{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	
+	Hashtable hash = new Hashtable();
+		
+	if(!is_period)
+		{
+		pt = con.prepareStatement(" select a.id,a.name,sum(c.amt),d.id from acc_config_head a,acc_trans b,acc_trans_db c,acc_config_maj_types d where a.id = c.headid and b.id = c.tid and d.id = a.type_id and d.class = ? and b.user_date between ? and ? and a.org_id=?  and b.orgid=a.org_id AND b.bounced_cheque=0 group by a.name ");
+		pt.setString(1,type);
+		pt.setString(2,start_db);
+		pt.setString(3,end_db);
+		pt.setInt(4,org_id);
+		rs = pt.executeQuery();
+		while(rs.next())
+			{
+			Vector vec = new Vector();
+			vec.addElement(rs.getString(2));
+			vec.addElement(new Double(rs.getDouble(3)));
+			vec.addElement(rs.getInt(4)+"");
+			hash.put(rs.getString(1),vec);
+			}
+		}// end of if
+	else
+		{
+		pt = con.prepareStatement("select a.id,a.name,sum(c.amt),d.id from acc_config_head a,acc_trans b,acc_trans_db c,acc_config_maj_types d where a.id = c.headid and b.id = c.tid and d.id = a.type_id and d.class = ?  and b.period_id = ? and a.org_id=?  and b.orgid=a.org_id AND b.bounced_cheque=0 group by a.name ");
+		pt.setString(1,type);
+		pt.setInt(2,period_id);
+		pt.setInt(3,org_id);
+		rs = pt.executeQuery();
+		while(rs.next())
+			{
+			Vector vec = new Vector();
+			vec.addElement(rs.getString(2));
+			vec.addElement(new Double(rs.getDouble(3)));
+			vec.addElement(rs.getInt(4)+"");
+			hash.put(rs.getString(1),vec);			
+			}
+		}// end of else	
+	if(!is_period)
+		{
+		pt = con.prepareStatement("select a.id,a.name,sum(c.amt),d.id from acc_config_head a,acc_trans b,acc_trans_cr c,acc_config_maj_types d where a.id = c.headid and b.id = c.tid and d.id = a.type_id and d.class = ? and b.user_date between ? and ?  and a.org_id=?   and b.orgid=a.org_id AND b.bounced_cheque=0 group by a.name");
+		pt.setString(1,type);
+		pt.setString(2,start_db);
+		pt.setString(3,end_db);
+		pt.setInt(4,org_id);
+		rs = pt.executeQuery();
+		while(rs.next())
+			{		
+			String id	= rs.getString(1);
+			
+			Vector vec = (Vector)hash.get(id);
+			if(vec==null)
+				{
+				vec = new Vector();
+				vec.addElement(rs.getString(2));
+				vec.addElement(new Double(-rs.getDouble(3)));
+				vec.addElement(rs.getInt(4)+"");
+				hash.put(id,vec);
+				}		
+			else
+				{
+				double val = ((Double)vec.elementAt(1)).doubleValue();
+				vec.setElementAt(new Double(val-rs.getDouble(3)),1);
+				hash.put(id,vec);
+				}
+			} // end of while loop
+		} // end of if not period
+	else
+		{		
+		pt = con.prepareStatement("select a.id,a.name,sum(c.amt),d.id from acc_config_head a,acc_trans b,acc_trans_cr c,acc_config_maj_types d where a.id = c.headid and b.id = c.tid and d.id = a.type_id and d.class = ?  and b.period_id = ? and a.org_id=?   and b.orgid=a.org_id AND b.bounced_cheque=0 group by a.name");
+		pt.setString(1,type);
+		pt.setInt(2,period_id);
+		pt.setInt(3,org_id);
+		rs = pt.executeQuery();
+		while(rs.next())
+			{		
+			String id	= rs.getString(1);
+			
+			Vector vec = (Vector)hash.get(id);
+			if(vec==null)
+				{
+				vec = new Vector();
+				vec.addElement(rs.getString(2));
+				vec.addElement(new Double(-rs.getDouble(3)));
+				vec.addElement(rs.getInt(4)+"");
+				hash.put(id,vec);
+				}			
+			else
+				{
+				double val = ((Double)vec.elementAt(1)).doubleValue();
+				vec.setElementAt(new Double(val-rs.getDouble(3)),1);
+				hash.put(id,vec);
+				}
+			} // end of while loop		
+		}// end of else		
+	if(is_period)
+		{		
+		pt = con.prepareStatement("select a.id,opn_Dr,opn_Cr,a.name,b.id from acc_config_head a,acc_config_maj_types b where b.id = a.type_id and b.class = ? and a.create_date between ? and ?  and a.org_id=?");
+		pt.setString(1,type);
+		pt.setString(2,start_db);
+		pt.setString(3,end_db);
+		pt.setInt(4,org_id);
+		rs = pt.executeQuery();
+		while(rs.next())
+			{
+			String id	= rs.getString(1);
+			Vector vec 	= (Vector)hash.get(id);
+			
+			if(vec!=null)
+				{
+				double val 	= ((Double)vec.elementAt(1)).doubleValue()+rs.getDouble(2)-rs.getDouble(3);
+				vec.setElementAt(new Double(val),1);
+				hash.put(id,vec);
+				}
+			else
+				{
+				vec = new Vector();
+				vec.addElement(rs.getString(4));
+				vec.addElement(new Double(rs.getDouble(2)-rs.getDouble(3)));
+				vec.addElement(rs.getString(5));
+				hash.put(id,vec);			
+				}
+			}
+		}
+//System.out.println("hashtab  "+hash);		
+	return hash;
+	}
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+	
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+	
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+/////////////////////////
+	// end of method
+/// Get Head's Opening Balance [27.09.2004] /////
+
+public ResultSet get_head_openingbalance(int org_id,int period_id) throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select id,name,opn_Dr,opn_Cr from acc_config_head where org_id=? and period_id=? and (opn_Dr!=0 or opn_Cr!=0)");
+	pt.setInt(1,org_id);
+	pt.setInt(2,period_id);
+	CachedRowSet crs = new CachedRowSetImpl();
+	crs.populate(pt.executeQuery());	
+	return crs ;
+	}
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public Hashtable year_comparison_cr(String year,int headid)throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	Hashtable hash = new Hashtable();
+	pt = con.prepareStatement("select sum(a.amt),monthname(b.enter_date) from acc_trans_cr a,acc_trans b,acc_trans_details c,acc_config_head d where a.tid=b.id and b.id = c.trans_id and a.headid=d.id and a.headid=? and c.year=? group by month(b.enter_date) AND b.bounced_cheque=0");
+	pt.setInt(1,headid);
+	pt.setString(2,year);
+	rs=pt.executeQuery();
+	while(rs.next())
+		{
+		hash.put(rs.getString(2),rs.getString(1));
+		}
+	pt = con.prepareStatement("select budget_amt from acc_budget where head_id=? and year=?");
+	pt.setInt(1,headid);
+	pt.setString(2,year);
+	rs=pt.executeQuery();
+	while(rs.next())
+		hash.put("budget",rs.getString(1));
+	return	hash;
+	}
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public Hashtable year_comparison_db(String year,int headid)throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	Hashtable hash = new Hashtable();
+	pt = con.prepareStatement("select sum(a.amt),monthname(b.enter_date) from acc_trans_cr a,acc_trans b,acc_trans_details c,acc_config_head d where a.tid=b.id and b.id = c.trans_id and a.headid=d.id and a.headid=? and c.year=? group by month(b.enter_date) AND b.bounced_cheque=0");
+	pt.setInt(1,headid);
+	pt.setString(2,year);
+	rs=pt.executeQuery();
+	while(rs.next())
+		{
+		hash.put(rs.getString(2),rs.getString(1));
+		}
+	pt = con.prepareStatement("select budget_amt from acc_budget where head_id=? and year=?");
+	pt.setInt(1,headid);
+	pt.setString(2,year);
+	rs=pt.executeQuery();
+	while(rs.next())
+		hash.put("budget",rs.getString(1));
+	return	hash;
+	}
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public ResultSet getmonths() throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	 pt = con.prepareStatement("select id,name from admin_months");
+		CachedRowSet crs = new CachedRowSetImpl();
+	crs.populate(pt.executeQuery());	
+	return crs ;
+	}
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public Hashtable month_comparison_cr(String year,int disp_id,int month)throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	Hashtable hash = new Hashtable();
+pt = con.prepareStatement("select sum(a.paid),dayofmonth(a.date) from ph_bills a,ph_bills_order b where a.order_id=b.id and a.year=? and a.store_id=? and  a.month=? and a.is_submitted=1 group by dayofmonth(a.date)");
+	pt.setString(1,year);
+	pt.setInt(2,disp_id);
+	pt.setInt(3,month);
+	rs=pt.executeQuery();
+	while(rs.next())
+		{
+		hash.put(rs.getString(2),rs.getString(1));
+		}
+	return	hash;
+	}
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public Hashtable month_comparison_db(String year,int headid,int month)throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	Hashtable hash = new Hashtable();
+	pt = con.prepareStatement("select sum(a.amt),dayofmonth(b.enter_date) from acc_trans_db a,acc_trans b,acc_trans_details c,acc_config_head d where a.tid=b.id and b.id = c.trans_id and a.headid=d.id and a.headid=? and c.year=? and c.month=? group by dayofmonth(b.enter_date) AND b.bounced_cheque=0");
+	pt.setInt(1,headid);
+	pt.setString(2,year);
+	pt.setInt(3,month);
+	rs=pt.executeQuery();
+	while(rs.next())
+		{
+		hash.put(rs.getString(2),rs.getString(1));
+		}
+	return	hash;
+	}
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public Vector budget_income(int year,int headid,int org_id)throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	Vector vec=new Vector();
+	for(int i=year-3;i<year;i++)
+		{
+		double total=0;
+		pt = con.prepareStatement("Select sum(a.amt) from acc_trans_cr a,acc_trans b, acc_trans_details c,acc_config_head d where a.tid=b.id and b.id=c.trans_id and a.headid=d.id and c.year=? and d.id=? AND b.bounced_cheque=0");
+		pt.setString(1,i+"");
+		pt.setInt(2,headid);
+		rs=pt.executeQuery();
+		if(rs.next())
+			{
+			total=rs.getDouble(1);
+			}
+		vec.addElement(total+"");
+		}
+	return	vec;
+	}
+	finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public void insertBudget(Vector vec,int year,int org_id,int uid)throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	for(int i=0;i<vec.size();i++)
+		{
+		Vector sub=(Vector)vec.elementAt(i);
+		pt = con.prepareStatement("select * from acc_budget where head_id=? and year=? and org_id=?");
+		pt.setInt(1,Integer.parseInt(sub.elementAt(0).toString()));
+		pt.setInt(2,year);
+		pt.setInt(3,org_id);
+		rs=pt.executeQuery();
+		if(rs.next())
+			continue;
+
+		pt = con.prepareStatement("insert into acc_budget values(null,?,?,?,?,?,?,?)");
+		pt.setInt(1,Integer.parseInt(sub.elementAt(0).toString()));
+		pt.setInt(2,org_id);
+		pt.setString(3,sub.elementAt(1).toString());
+		pt.setInt(4,year);
+		pt.setDate(5,new java.sql.Date(System.currentTimeMillis()));
+		pt.setTime(6,new java.sql.Time(System.currentTimeMillis()));
+		pt.setInt(7,uid);
+		pt.executeUpdate();
+		
+		con.commit();
+		}
+	}
+	catch(Exception e)
+		{
+		System.out.println("Error "+e);
+		con.rollback();
+		throw e;	
+		}
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public Vector budget_expense(int year,int headid,int org_id)throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	Vector vec=new Vector();
+	for(int i=year-3;i<year;i++)
+		{
+		double total=0;
+		pt = con.prepareStatement("Select sum(a.amt) from acc_trans_db a,acc_trans b, acc_trans_details c,acc_config_head d where a.tid=b.id and b.id=c.trans_id and a.headid=d.id and c.year=? and d.id=?");
+		pt.setString(1,i+"");
+		pt.setInt(2,headid);
+		rs=pt.executeQuery();
+		if(rs.next())
+			{
+			total=rs.getDouble(1);
+			}
+		vec.addElement(total+"");
+		}
+	return	vec;
+	}
+	finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public ResultSet getbudgetedAmt(int year,int org_id,String type)throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select b.name,a.budget_amt,d.name,a.date from acc_budget a,acc_config_head b,acc_config_maj_types c,admin_users d where a.head_id=b.id and b.org_id = a.org_id and b.type_id=c.id and c.class=? and a.year=? and a.uid=d.id and a.org_id=?");
+	pt.setString(1,type);
+	pt.setInt(2,year);
+	pt.setInt(3,org_id);
+	CachedRowSet crs = new CachedRowSetImpl();
+	crs.populate(pt.executeQuery());	
+	return crs ;
+	}
+
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public Hashtable getProfitOrLoss(String type,String start_db,String end_db,boolean is_period,int period_id,int org_id) throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+
+	Hashtable hash = new Hashtable();
+
+	if(!is_period)
+		{
+		pt = con.prepareStatement(" select a.id,a.name,sum(c.amt) from acc_config_head a,acc_trans b,acc_trans_db c,acc_config_maj_types d where a.id = c.headid and b.id = c.tid and d.id = a.type_id and d.class = ? and b.user_date between ? and ? and a.org_id=?  and b.orgid=a.org_id group by a.name ");
+		pt.setString(1,type);
+		pt.setString(2,start_db);
+		pt.setString(3,end_db);
+		pt.setInt(4,org_id);
+		rs = pt.executeQuery();
+			while(rs.next())
+				{
+				Vector vec = new Vector();
+				vec.addElement(rs.getString(2));
+				vec.addElement(new Double(rs.getDouble(3)));
+				hash.put(rs.getString(1),vec);
+				}
+
+		}// end of if
+
+	else
+		{
+
+	pt = con.prepareStatement("select a.id,a.name,sum(c.amt) from acc_config_head a,acc_trans b,acc_trans_db c,acc_config_maj_types d where a.id = c.headid and b.id = c.tid and d.id = a.type_id and d.class = ?  and b.period_id <= ? and a.org_id=?  and b.orgid=a.org_id group by a.name ");
+	pt.setString(1,type);
+	pt.setInt(2,period_id);
+	pt.setInt(3,org_id);
+	rs = pt.executeQuery();
+		while(rs.next())
+			{
+				Vector vec = new Vector();
+				vec.addElement(rs.getString(2));
+				vec.addElement(new Double(rs.getDouble(3)));
+				hash.put(rs.getString(1),vec);
+
+			}
+
+
+		}// end of else
+
+	if(!is_period)
+		{
+
+	pt = con.prepareStatement("select a.id,a.name,sum(c.amt) from acc_config_head a,acc_trans b,acc_trans_cr c,acc_config_maj_types d where a.id = c.headid and b.id = c.tid and d.id = a.type_id and d.class = ? and b.user_date between ? and ?  and a.org_id=?   and b.orgid=a.org_id group by a.name");
+	pt.setString(1,type);
+	pt.setString(2,start_db);
+	pt.setString(3,end_db);
+	pt.setInt(4,org_id);
+	rs = pt.executeQuery();
+		while(rs.next())
+			{
+
+				String id	= rs.getString(1);
+
+				Vector vec = (Vector)hash.get(id);
+				if(vec==null)
+					{
+				vec = new Vector();
+				vec.addElement(rs.getString(2));
+				vec.addElement(new Double(-rs.getDouble(3)));
+				hash.put(id,vec);
+					}
+
+				else
+					{
+
+
+				double val = ((Double)vec.elementAt(1)).doubleValue();
+				vec.setElementAt(new Double(val-rs.getDouble(3)),1);
+				hash.put(id,vec);
+					}
+
+
+			} // end of while loop
+
+		} // end of if not period
+	else
+		{
+
+	pt = con.prepareStatement("select a.id,a.name,sum(c.amt) from acc_config_head a,acc_trans b,acc_trans_cr c,acc_config_maj_types d where a.id = c.headid and b.id = c.tid and d.id = a.type_id and d.class = ?  and b.period_id <= ? and a.org_id=?   and b.orgid=a.org_id group by a.name");
+	pt.setString(1,type);
+	pt.setInt(2,period_id);
+	pt.setInt(3,org_id);
+	rs = pt.executeQuery();
+		while(rs.next())
+			{
+
+				String id	= rs.getString(1);
+
+				Vector vec = (Vector)hash.get(id);
+				if(vec==null)
+					{
+				vec = new Vector();
+				vec.addElement(rs.getString(2));
+				vec.addElement(new Double(-rs.getDouble(3)));
+				hash.put(id,vec);
+					}
+
+				else
+					{
+
+
+				double val = ((Double)vec.elementAt(1)).doubleValue();
+				vec.setElementAt(new Double(val-rs.getDouble(3)),1);
+				hash.put(id,vec);
+					}
+
+
+			} // end of while loop
+
+
+
+		}// end of else
+
+
+	if(is_period)
+		{
+
+		pt = con.prepareStatement("select a.id,opn_Dr,opn_Cr,a.name from acc_config_head a,acc_config_maj_types b where b.id = a.type_id and b.class = ? and a.period_id<=?  and a.org_id=?");
+		pt.setString(1,type);
+		pt.setInt(2,period_id);
+		pt.setInt(3,org_id);
+		rs = pt.executeQuery();
+		while(rs.next())
+		{
+
+				String id	= rs.getString(1);
+				Vector vec 	= (Vector)hash.get(id);
+
+				if(vec!=null)
+					{
+				double val 	= ((Double)vec.elementAt(1)).doubleValue()+rs.getDouble(2)-rs.getDouble(3);
+				vec.setElementAt(new Double(val),1);
+				hash.put(id,vec);
+					}
+				else
+					{
+				vec = new Vector();
+				vec.addElement(rs.getString(4));
+				vec.addElement(new Double(rs.getDouble(2)-rs.getDouble(3)));
+				hash.put(id,vec);
+
+					}
+
+
+		}
+
+
+
+		}
+
+		return hash;
+}// end of method
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public int getstore_org(int store_id)throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	int org_id=0;
+	pt=con.prepareStatement("select org_id from ph_config_stores where id=?");
+	pt.setInt(1,store_id);
+	 rs=pt.executeQuery();
+	if(rs.next())
+	org_id=rs.getInt(1);
+
+	return org_id;
+	}
+
+
+
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public Vector getReceiptAndPaymentAc(int bank_group,int cash_group,int org_id,String date) throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	Vector vec = new Vector();
+	Vector db_vec=new Vector();
+	Vector cr_vec=new Vector();
+
+	pt = con.prepareStatement("select distinct a.id,c.amt,d.amt,e.code,a.vrno,g.name,a.vpat from acc_trans a,acc_config_head b,acc_trans_cr c,acc_trans_db d,acc_config_vrtypes e,acc_config_maj_types f,acc_config_head g where a.id = c.tid and a.id = d.tid and b.id = d.headid and e.vid = a.vrtype and g.id=c.headid   and a.user_date = ? and a.orgid=? and c.amt!=0 and d.amt!=0 and a.bounced_cheque=0");
+
+	pt.setString(1,date);
+	pt.setInt(2,org_id);
+	rs = pt.executeQuery();
+	while(rs.next())
+		{
+		Vector sub = new Vector();
+		sub.addElement(rs.getString(1));
+		sub.addElement(rs.getString(2));
+		sub.addElement(rs.getString(3));
+		sub.addElement(rs.getString(4));
+		sub.addElement(rs.getString(5));
+		sub.addElement(rs.getString(6));
+		sub.addElement(rs.getString(7));
+		db_vec.addElement(sub);
+		}
+
+	pt = con.prepareStatement("select distinct a.id,d.amt,c.amt,e.code,a.vrno,g.name,a.vpat from acc_trans a,acc_config_head b,acc_trans_db c,acc_trans_cr d,acc_config_vrtypes e,acc_config_maj_types f,acc_config_head g where a.id = c.tid and a.id = d.tid and b.id = d.headid and e.vid = a.vrtype and c.headid=g.id  and a.user_date =? and a.orgid=? and c.amt!=0 and a.bounced_cheque=0");
+
+	pt.setString(1,date);
+	pt.setInt(2,org_id);
+	rs = pt.executeQuery();
+	while(rs.next())
+		{
+		Vector sub = new Vector();
+		sub.addElement(rs.getString(1));
+		sub.addElement(rs.getString(2));
+		sub.addElement(rs.getString(3));
+		sub.addElement(rs.getString(4));
+		sub.addElement(rs.getString(5));
+		sub.addElement(rs.getString(6));
+		sub.addElement(rs.getString(7));
+		cr_vec.addElement(sub);
+		}
+
+	vec.addElement(db_vec);
+	vec.addElement(cr_vec);
+
+	return vec;
+	}
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+/////////////////////////////
+public Vector getMedicinePatientList(String date,int disp_id,String time)throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	Vector vec=new Vector();
+	 pt=con.prepareStatement("select a.order_id,a.bill_display,a.paid,b.display_number,b.name,c.details from ph_bills_order c,(ph_bills a left join rec_patient b on a.pat_id = b.id),admin_users d where a.order_id = c.id and a.uid=d.id and a.date=? and a.store_id=? and a.is_submitted=1 and hour(a.time)= ?");
+	pt.setString(1,date);
+	pt.setInt(2,disp_id);
+	pt.setString(3,time);
+	rs=pt.executeQuery();
+	while(rs.next())
+		{
+
+		Vector vec1 = new Vector();
+
+		int order_id = rs.getInt(1);
+
+		vec1.addElement(order_id+"");
+		vec1.addElement(rs.getString(2));
+		vec1.addElement(rs.getString(3));
+		vec1.addElement(rs.getString(4));
+		vec1.addElement(rs.getString(5));
+		vec1.addElement(rs.getString(6));
+		Vector sub=new Vector();
+		
+		pt=con.prepareStatement("select g.name,f.batch_no,e.units from ph_bills_order c,(ph_bills a left join rec_patient b on a.pat_id = b.id),admin_users d,ph_bills_order_details e,ph_batch f,ph_prods g where a.order_id = c.id and a.uid=d.id and e.order_id=a.order_id and e.batch_id=f.id and f.prods_id=g.id and a.is_submitted=1 and a.order_id=?");
+		pt.setInt(1,order_id);
+		ResultSet rs1=pt.executeQuery();
+		while(rs1.next())
+			{
+			Vector sub1=new Vector();
+			sub1.addElement(rs1.getString(1));
+			sub1.addElement(rs1.getString(2));
+			sub1.addElement(rs1.getString(3));
+			sub.addElement(sub1);
+			}
+		vec1.addElement(sub);
+
+		vec.addElement(vec1);
+		}
+	return vec;
+	}
+	finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+public Hashtable year_comparison_cr1(String year,int disp_id)throws Exception
+	{
+		Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	Hashtable hash = new Hashtable();
+	pt = con.prepareStatement("select sum(a.paid),monthname(b.date) from ph_bills a,ph_bills_order b where a.order_id=b.id and a.store_id=? and a.year=? and a.is_submitted=1 group by month(b.date)");
+	pt.setInt(1,disp_id);
+	pt.setString(2,year);
+	rs=pt.executeQuery();
+	while(rs.next())
+		{
+		hash.put(rs.getString(2),rs.getString(1));
+		}
+	
+	return	hash;
+	}
+	
+	finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+}
+///////////.............
+public int GetOrgPeriod(int org_id)throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con						= util.DBConnectionManager.getConnectionFromPool();	
+	int period_id=0;
+	pt=con.prepareStatement("select max(id) from acc_config_org_periods where orgid=? and is_period_closed=0");
+	pt.setInt(1,org_id);
+	 rs=pt.executeQuery();
+	if(rs.next())
+		{
+		period_id=rs.getInt(1);
+		}
+	return period_id;
+	}
+
+
+
+		finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+//////////////.............
+
+public double getGroupOpeningBalance(int type_id,String date) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	ResultSet rs1			= null;
+	try
+		{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	double amt = 0;
+	
+	int period_id  	= -1;
+	int org_id     	= 1;
+	double opn_bal	= 0;
+
+	pt = con.prepareStatement("select id from acc_config_head where type_id=? and org_id=?");
+	pt.setInt(1,type_id);
+	pt.setInt(2,org_id);
+	rs1 = pt.executeQuery();
+	while(rs1.next())
+		{
+		int head_id	= rs1.getInt(1);
+		
+		pt = con.prepareStatement("select period_id,org_id,opn_Dr from acc_config_head  where  id = ?");
+		pt.setInt(1,head_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+		{
+			period_id 	= rs.getInt(1);
+			org_id 		= rs.getInt(2);
+			opn_bal		= rs.getDouble(3);
+		}
+	
+	
+		int date_period = -1;
+	
+		pt = con.prepareStatement("select id from acc_config_org_periods where period_start <= ? and period_end >= ? and orgid = ?");
+		pt.setString(1,date);
+		pt.setString(2,date);
+		pt.setInt(3,org_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+		{
+			date_period 	= rs.getInt(1);
+	
+		}
+	
+	
+		if(date_period >= period_id)
+			amt = opn_bal;
+	
+	
+		pt = con.prepareStatement("select sum(amt) from acc_trans a,acc_trans_db b where a.id = b.tid and b.headid = ? and a.user_date < ? AND a.bounced_cheque=0");
+		pt.setInt(1,head_id);
+		pt.setString(2,date);
+		rs = pt.executeQuery();
+		if(rs.next())
+			amt += rs.getDouble(1);
+	
+		pt = con.prepareStatement("select sum(amt) from acc_trans a,acc_trans_cr b where a.id = b.tid and b.headid = ? and a.user_date < ? AND a.bounced_cheque=0");
+		pt.setInt(1,head_id);
+		pt.setString(2,date);
+		rs = pt.executeQuery();
+		if(rs.next())
+			amt = amt- rs.getDouble(1);
+		}
+		
+	return amt;
+
+	}
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+		
+	if (rs1 != null)
+		{
+		try	 { rs1.close(); } catch (SQLException e) { ; }
+		rs1 = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+////////////////...........
+
+public double getGroupClosingBalance(int type_id,String date) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	ResultSet rs1			= null;
+	try{
+	
+	con						= util.DBConnectionManager.getConnectionFromPool();
+	double amt 		= 0;
+	int period_id  	= -1;
+	int org_id     	= 1;
+	double opn_bal	= 0;
+
+	pt = con.prepareStatement("select id from acc_config_head where type_id=? and org_id=?");
+	pt.setInt(1,type_id);
+	pt.setInt(2,org_id);
+	rs1 = pt.executeQuery();
+	while(rs1.next())
+		{
+		int head_id	= rs1.getInt(1);
+		
+		pt = con.prepareStatement("select period_id,org_id,opn_Dr from acc_config_head  where  id = ?");
+		pt.setInt(1,head_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+			{
+			period_id 	= rs.getInt(1);
+			org_id 		= rs.getInt(2);
+			opn_bal		= rs.getDouble(3);
+			}
+	
+		int date_period = -1;
+	
+		pt = con.prepareStatement("select id from acc_config_org_periods where period_start <= ? and period_end >= ? and orgid = ?");
+		pt.setString(1,date);
+		pt.setString(2,date);
+		pt.setInt(3,org_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+			{
+			date_period 	= rs.getInt(1);
+			}
+	
+		if(date_period >= period_id)
+			amt = opn_bal;
+	
+	
+		pt = con.prepareStatement("select sum(amt) from acc_trans a,acc_trans_db b where a.id = b.tid and b.headid = ? and a.user_date <= ? AND a.bounced_cheque=0");
+		pt.setInt(1,head_id);
+		pt.setString(2,date);
+		rs = pt.executeQuery();
+		if(rs.next())
+			amt += rs.getDouble(1);
+	
+		pt = con.prepareStatement("select sum(amt) from acc_trans a,acc_trans_cr b where a.id = b.tid and b.headid = ? and a.user_date <= ? AND a.bounced_cheque=0");
+		pt.setInt(1,head_id);
+		pt.setString(2,date);
+		rs = pt.executeQuery();
+		if(rs.next())
+			amt = amt- rs.getDouble(1);
+		}
+	
+	return amt;
+	}
+finally
+	{
+	if (pt != null)
+		{
+		try	 { pt.close(); } catch (SQLException e) { ; }
+		pt = null;
+		}
+		
+	if (rs != null)
+		{
+		try	 { rs.close(); } catch (SQLException e) { ; }
+		rs = null;
+		}
+	
+	if (rs1 != null)
+		{
+		try	 { rs1.close(); } catch (SQLException e) { ; }
+		rs1 = null;
+		}
+		    		
+	if(con!= null)			
+		{
+		try{con.close();}catch(Exception e){}
+		con = null;	
+		}
+	}
+
+}
+/////////////////................
+
+public Vector getPatientDetails(String reg_no) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+
+		Vector vec = new Vector();
+		pt = con.prepareStatement("select b.name1,b.name2,b.sex,b.dob,b.gtype,b.gname1,b.gname2,b.add1,b.ref_dr,c.name,d.name,e.name,f.name,g.name,b.salary,b.phone,b.email,h.name,b.g_salary,i.name,a.id,i.color from rec_patient a,rec_patient_details b,rec_config_ad_village c,rec_config_ad_taluk d,rec_config_ad_district e,rec_config_ad_state f,rec_config_msc_occupation g,rec_config_msc_occupation h,rec_config_msc_cardtypes i where a.id = b.pat_id and b.village_id = c.id and b.taluk_id = d.id and b.district_id = e.id and b.state_id = f.id and b.occupation_id = g.id and b.g_occupation_id = h.id and b.card_type = i.id and a.display_number = ?");
+		pt.setString(1,reg_no);
+		rs = pt.executeQuery();
+		if(rs.next())
+			{
+			vec.addElement(rs.getString(1));	//Name1
+			vec.addElement(rs.getString(2));	
+			vec.addElement(rs.getString(3));	//Sex
+			vec.addElement(getAge(rs.getDate(4)));	//Age
+			vec.addElement(rs.getString(8));	//Street
+			vec.addElement(rs.getString(10));	//Village
+			vec.addElement(rs.getString(11));	//post
+			vec.addElement(rs.getString(12));	//District
+			vec.addElement(rs.getString(13));	//State
+			vec.addElement(rs.getString(16));	//Phone
+			vec.addElement(rs.getString(17));
+			vec.addElement(rs.getString(5));	//Gtype 11
+			vec.addElement(rs.getString(6));
+			vec.addElement(rs.getString(7));
+			vec.addElement(rs.getString(14));	//occ 14
+			vec.addElement(rs.getString(15));
+			vec.addElement(rs.getString(18));	//g_occ 16
+			vec.addElement(rs.getString(19));
+			vec.addElement(rs.getString(9));	//Ref Doc
+			vec.addElement(rs.getString(21));	//Pat_id
+			}
+		
+		return vec;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+//////////////////////////////////...............
+public String getAge(java.sql.Date dob)throws Exception
+	{
+	long diff = System.currentTimeMillis()-dob.getTime();
+
+	double days = diff/(24*3600000);
+
+	days = Math.ceil(days);
+
+	if(days<123)
+		return new Double(days).toString()+" Days";
+	else if( days< ((3650/2)+2) )
+		{
+		int totalmonths =(int) days/30;
+
+
+		int years = totalmonths/12;
+		int remain_months = totalmonths % 12;
+		String summary = "";
+
+		if(years>0)
+			summary += years +"Yrs ";
+
+		if(remain_months>0)
+			summary += remain_months +"Months ";
+
+		return summary;
+		}
+	else
+		{
+		return new Integer((int)(days/365)).toString()+" Years";
+		}
+	}
+//////////////..............
+public HashMap BankReconcillationRegister(String date1,String date2,int org_id,String bank_name)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs	    	= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		
+		HashMap major 	= new HashMap();
+		int bank_id		= getBankId(bank_name.trim());		
+		int trans_id	= 0;
+		int count 		= 0;
+	
+		//pt = con.prepareStatement("select a.id,d.code,a.vrno,a.vpat,b.id,e.name,b.amt,c.id,f.name,c.amt,date_format(a.user_date,'%d/%m/%Y') from acc_trans a left outer join acc_trans_db b on a.id and b.tid left outer join acc_trans_cr c on  b.tid = c.tid, acc_config_vrtypes d,acc_config_head e,acc_config_head f where a.id = b.tid and a.vrtype=d.vid and b.headid=e.id and c.headid=f.id and a.user_date between ? and ? and f.org_id = ? and e.org_id = ? and a.col_id=0 and f.type_id = 3 and a.vrtype = 1 and a.vrtype = 4 and a.trans_cheque = 0 order by a.user_date");
+		//pt = con.prepareStatement("SELECT a.id,d.code,a.vrno,a.vpat,b.id,e.name,b.amt,c.id,f.name,c.amt,DATE_FORMAT(a.user_date,'%d/%m/%Y'),a.vrtype  FROM (acc_trans a LEFT JOIN acc_trans_db b ON a.id AND b.tid LEFT JOIN acc_trans_cr c ON  b.tid = c.tid),acc_config_vrtypes d,acc_config_head e,acc_config_head f WHERE a.id = b.tid AND a.vrtype=d.vid AND b.headid=e.id AND c.headid=f.id AND a.user_date BETWEEN ? AND ? AND f.org_id = ? AND e.org_id = ? AND a.col_id=0 AND f.type_id = 3 AND (a.vrtype = 1 OR a.vrtype = 4) AND (b.headid = ? OR c.headid = ?) AND a.is_cheque = 1 AND a.transfer_cheque = 0 ORDER BY a.user_date,a.vrtype");
+		//pt = con.prepareStatement("SELECT a.id,d.code,a.vrno,a.vpat,b.id,e.name,b.amt,c.id,f.name,c.amt,DATE_FORMAT(a.user_date,'%d/%m/%Y'),a.vrtype  FROM (acc_trans a LEFT JOIN acc_trans_db b ON a.id = b.tid LEFT JOIN acc_trans_cr c ON  a.id = c.tid),acc_config_vrtypes d,acc_config_head e,acc_config_head f WHERE a.id = b.tid AND a.vrtype=d.vid AND b.headid=e.id AND c.headid=f.id AND a.user_date BETWEEN ? AND ? AND f.org_id = ? AND e.org_id = ? AND a.col_id=0 AND (e.type_id = 3 OR f.type_id = 3) AND (a.vrtype = 1 OR a.vrtype = 4) AND (b.headid = ? OR c.headid = ?) AND a.is_cheque = 1 AND a.transfer_cheque = 1 ORDER BY a.user_date,a.vrtype");
+		//pt = con.prepareStatement("SELECT a.id,d.code,a.vrno,a.vpat,b.id,e.name,b.amt,c.id,f.name,c.amt,DATE_FORMAT(a.user_date,'%d/%m/%Y'),a.vrtype,a.transfer_cheque  FROM (acc_trans a LEFT JOIN acc_trans_db b ON a.id = b.tid LEFT JOIN acc_trans_cr c ON  a.id = c.tid),acc_config_vrtypes d,acc_config_head e,acc_config_head f WHERE a.id = b.tid AND a.vrtype=d.vid AND b.headid=e.id AND c.headid=f.id AND a.user_date BETWEEN ? AND ? AND f.org_id = ? AND e.org_id = ? AND a.col_id=0 AND (e.type_id = 3 OR f.type_id = 3) AND (a.vrtype = 1 OR a.vrtype = 4) AND (b.headid = ? OR c.headid = ?) AND a.is_cheque = 1 ORDER BY a.user_date,a.vrtype");
+		pt = con.prepareStatement("SELECT a.id,d.code,a.vrno,a.vpat,b.id,e.name,b.amt,c.id,f.name,c.amt,DATE_FORMAT(a.user_date,'%d/%m/%Y'),a.vrtype,a.transfer_cheque,a.is_cheque,a.bounced_cheque FROM (acc_trans a LEFT JOIN acc_trans_db b ON a.id = b.tid LEFT JOIN acc_trans_cr c ON  a.id = c.tid),acc_config_vrtypes d,acc_config_head e,acc_config_head f WHERE a.id = b.tid AND a.vrtype=d.vid AND b.headid=e.id AND c.headid=f.id AND a.user_date BETWEEN ? AND ? AND f.org_id = ? AND e.org_id = ? AND a.col_id=0 AND (e.type_id = 3 OR f.type_id = 3) AND (a.vrtype = 1 OR a.vrtype = 4 OR a.vrtype = 11) AND (b.headid = ? OR c.headid = ?) AND a.transfer_cheque = 1  ORDER BY a.user_date,a.vrtype");
+		pt.setString(1,date1);
+		pt.setString(2,date2);
+		pt.setInt(3,org_id);
+		pt.setInt(4,org_id);
+		pt.setInt(5,bank_id);
+		pt.setInt(6,bank_id);
+		rs = pt.executeQuery();
+		while(rs.next())
+			{
+			int temp_trans 	= rs.getInt(1);
+
+			if(trans_id != temp_trans)
+				{
+				trans_id 	= temp_trans;
+		
+				Vector maj_vec = new Vector();
+				Vector trans_detail = new Vector();
+				trans_detail.addElement(rs.getString(11));
+				trans_detail.addElement(rs.getString(2)+" "+rs.getString(3));
+				trans_detail.addElement(rs.getString(4));
+				trans_detail.addElement(rs.getString(12));
+				trans_detail.addElement(rs.getString(13));
+				trans_detail.addElement(rs.getString(14));
+				trans_detail.addElement(rs.getString(15));
+	
+				Hashtable db_hash = new Hashtable();
+				Hashtable cr_hash = new Hashtable();
+		
+				maj_vec.addElement(trans_detail);
+				maj_vec.addElement(db_hash);
+				maj_vec.addElement(cr_hash);
+				maj_vec.addElement(count+"");
+	
+				major.put(""+trans_id,maj_vec);
+				count++;
+				}
+
+			Vector maj_vec 		=  (Vector)major.get(""+trans_id);
+	
+			Hashtable db_hash	= (Hashtable)maj_vec.elementAt(1);
+			Hashtable cr_hash	= (Hashtable)maj_vec.elementAt(2);
+	
+			Vector db_details 	= new Vector();
+			db_details.addElement(rs.getString(6));
+			db_details.addElement(rs.getString(7));
+	
+			Vector cr_details 	= new Vector();
+			cr_details.addElement(rs.getString(9));
+			cr_details.addElement(rs.getString(10));
+	
+			db_hash.put(rs.getString(5),db_details);
+			cr_hash.put(rs.getString(8),cr_details);
+			}
+		return major;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+//////////////..........
+public Vector getDebitHeads(int org_id)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		Vector vec = new Vector();
+		
+		pt = con.prepareStatement("select b.id,b.name from acc_config_debtors a,acc_config_head b where a.org_id=b.org_id and a.head_id=b.id and a.is_patient_account=0 and b.org_id=? order by name");
+		pt.setInt(1,org_id);
+		rs = pt.executeQuery();
+		while(rs.next())
+			{
+			Vector vec1	= new Vector();
+			vec1.addElement(rs.getString(1));
+			vec1.addElement(rs.getString(2));
+			vec.addElement(vec1);
+			}
+		
+		return vec;
+		}
+	catch(Exception e)
+		{
+		con.rollback();
+		throw e;	
+		}	
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+////////////............
+public Vector getTrailbalance(int period_id,int org_id)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs2			= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		Vector vec			= new Vector();
+		int count			= 0;
+
+		pt = con.prepareStatement("select count(*) from acc_config_head where org_id=? and is_group=0");
+		pt.setInt(1,org_id);
+		rs2 = pt.executeQuery();
+		if(rs2.next())
+			count	= rs2.getInt(1);
+
+		for(int i=0;i<=count;i++)
+			{
+			Connection con1 		= null;
+			PreparedStatement pt1 	= null;
+			ResultSet rs			= null;
+			ResultSet rs1			= null;
+
+		try
+			{
+			con1				= util.DBConnectionManager.getConnectionFromPool();
+			//pt1 = con1.prepareStatement("select id,name from acc_config_head where org_id=? order by name limit "+i+",200");
+			pt1 = con1.prepareStatement("select a.id,a.name,b.name,c.name from acc_config_maj_types b,acc_config_head a left outer join acc_config_head c on a.grp=c.id where a.type_id=b.id and a.is_group=0 and a.org_id=? order by b.name,c.name,a.name limit "+i+",100");
+			pt1.setInt(1,org_id);
+			rs = pt1.executeQuery();
+			while(rs.next())
+				{
+				int head_id		= rs.getInt(1);
+				String head_name= rs.getString(2);
+				String grp_name	= rs.getString(3);
+				if(rs.getString(4) != null)
+					grp_name	= rs.getString(4);
+
+				double amt		= 0;
+
+				pt1 = con1.prepareStatement("select sum(b.amt) from acc_trans a,acc_trans_db b where a.id=b.tid and a.period_id=? and a.orgid=? and b.headid=? and a.vrtype!=5 AND a.bounced_cheque=0");
+				pt1.setInt(1,period_id);
+				pt1.setInt(2,org_id);
+				pt1.setInt(3,head_id);
+				rs1 = pt1.executeQuery();
+				if(rs1.next())
+					amt	= rs1.getDouble(1);
+
+				pt1 = con1.prepareStatement("select sum(b.amt) from acc_trans a,acc_trans_cr b where a.id=b.tid and a.period_id=? and a.orgid=? and b.headid=? and a.vrtype!=5 AND a.bounced_cheque=0");
+				pt1.setInt(1,period_id);
+				pt1.setInt(2,org_id);
+				pt1.setInt(3,head_id);
+				rs1 = pt1.executeQuery();
+				if(rs1.next())
+					amt	-= rs1.getDouble(1);
+
+				pt1 = con1.prepareStatement("select opn_Dr,opn_Cr from acc_config_head  where period_id=? and org_id=? and id=?");
+				pt1.setInt(1,period_id);
+				pt1.setInt(2,org_id);
+				pt1.setInt(3,head_id);
+				rs1 = pt1.executeQuery();
+				if(rs1.next())
+					amt	+= (rs1.getDouble(1) - rs1.getDouble(2));
+
+				/*
+				pt1 = con1.prepareStatement("select open_bal from acc_trans_period_totals  where period_id=? and head_id=?");
+				pt1.setInt(1,period_id);
+				pt1.setInt(2,head_id);
+				rs1 = pt1.executeQuery();
+				if(rs1.next())
+					amt	+= rs1.getDouble(1);
+				*/
+				if(amt != 0)
+					{
+					Vector vec1	= new Vector();
+					vec1.addElement(head_id+"");
+					vec1.addElement(head_name);
+					vec1.addElement(new Double(amt));
+					vec1.addElement(grp_name);
+					vec.addElement(vec1);
+					}
+				}
+
+			i	+= 99;
+			}
+		catch(Exception e)
+				{
+				System.out.println("Error :"+e);
+				}
+		finally
+				{
+				if (rs != null)
+					{
+		      		try	 { rs.close(); } catch (SQLException e) { ; }
+		      		rs = null;
+					}
+				if (rs1 != null)
+					{
+		      		try	 { rs1.close(); } catch (SQLException e) { ; }
+		      		rs1 = null;
+					}
+				if (pt1 != null)
+					{
+		      		try	 { pt1.close(); } catch (SQLException e) { ; }
+		      		pt1 = null;
+					}
+				if(con1!= null)
+					{
+					try{con1.close();}catch(Exception e){}
+					con1 = null;
+					}
+				}
+			}
+
+		return vec;
+		}
+	finally
+		{
+		if (rs2 != null)
+			{
+      		try	 { rs2.close(); } catch (SQLException e) { ; }
+      		rs2 = null;
+			}
+
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+
+		if(con!= null)
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;
+			}
+		}
+	}
+
+///////////////////////////////////////////////////////END OF FUNCTION////////////////////////////////////////////////////////////////////////////
+
+
+public int insertCompanyPatientDetails(String desig,String staff_no,String relation,String ref_no,String station,String letter_date,String from_date,String to_date,int comp_id,int pat_id,int org_id,int uid)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		
+		pt = con.prepareStatement("insert into acc_company_pat_details values(null,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,0,0,0,0)");
+		pt.setInt(1,comp_id);
+		pt.setInt(2,pat_id);
+		pt.setInt(3,org_id);
+		pt.setString(4,desig);
+		pt.setString(5,staff_no);
+		pt.setString(6,relation);
+		pt.setString(7,ref_no);
+		pt.setString(8,station);
+		pt.setString(9,letter_date);
+		pt.setString(10,from_date);
+		pt.setString(11,to_date);
+		pt.setDate(12,new java.sql.Date(System.currentTimeMillis()));
+		pt.setTime(13,new java.sql.Time(System.currentTimeMillis()));
+		pt.setInt(14,uid);
+		pt.executeUpdate();
+		
+		con.commit();
+		
+		int det_id	= 0;
+		pt = con.prepareStatement("select max(id) from acc_company_pat_details");
+		rs = pt.executeQuery();
+		if(rs.next())
+			det_id	= rs.getInt(1);
+			
+		return det_id;
+				}
+	catch(Exception e)
+		{
+		System.out.println("Error "+e);
+		con.rollback();
+		throw e;	
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+//////////................
+
+public boolean checkCompanyDetailsAdded(int pat_id,int org_id)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		boolean is_added	= false;
+		
+		pt = con.prepareStatement("select * from acc_company_pat_details where is_finished=0 and pat_id=? and org_id=?");
+		pt.setInt(1,pat_id);
+		pt.setInt(2,org_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+			is_added	= true;
+		
+		return is_added;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+//////////...........
+
+public Vector getCompanyDetails(int det_id)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		
+		Vector vec	= new Vector();
+		pt = con.prepareStatement("select a.desig,a.staff_no,a.relation,a.ref_no,a.station,date_format(a.letter_date,'%d/%m/%Y'),date_format(a.from_date,'%d/%m/%Y'),date_format(a.to_date,'%d/%m/%Y'),b.name,c.display_number from acc_company_pat_details a,acc_config_head b,rec_patient c where a.comp_acc_id=b.id and a.pat_id=c.id and a.id=?");
+		pt.setInt(1,det_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+			{
+			vec.addElement(rs.getString(1));
+			vec.addElement(rs.getString(2));
+			vec.addElement(rs.getString(3));
+			vec.addElement(rs.getString(4));
+			vec.addElement(rs.getString(5));
+			vec.addElement(rs.getString(6));
+			vec.addElement(rs.getString(7));
+			vec.addElement(rs.getString(8));
+			vec.addElement(rs.getString(9));
+			vec.addElement(rs.getString(10));
+			}
+			
+		return vec;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+///////////...........
+
+public Vector getPatientCompanyDetails(int pat_id)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		
+		Vector vec	= new Vector();
+		pt = con.prepareStatement("select a.desig,a.staff_no,a.relation,a.ref_no,a.station,date_format(a.letter_date,'%d/%m/%Y'),date_format(a.from_date,'%d/%m/%Y'),date_format(a.to_date,'%d/%m/%Y'),a.comp_acc_id,c.display_number,a.id from acc_company_pat_details a,acc_config_head b,rec_patient c where a.comp_acc_id=b.id and a.pat_id=c.id and a.is_finished=0 and c.id=?");
+		pt.setInt(1,pat_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+			{
+			vec.addElement(rs.getString(1));
+			vec.addElement(rs.getString(2));
+			vec.addElement(rs.getString(3));
+			vec.addElement(rs.getString(4));
+			vec.addElement(rs.getString(5));
+			vec.addElement(rs.getString(6));
+			vec.addElement(rs.getString(7));
+			vec.addElement(rs.getString(8));
+			vec.addElement(rs.getString(9));
+			vec.addElement(rs.getString(10));
+			vec.addElement(rs.getString(11));
+			}
+			
+		return vec;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+///////////..........
+/*public int getBankId(String name)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs	    	= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+
+		int bank_id			= 0;
+		pt = con.prepareStatement("select id from acc_config_head where name like ?");
+		pt.setString(1,"%"+name+"%");
+		rs = pt.executeQuery();
+		if(rs.next())
+			bank_id	= rs.getInt(1);
+		return bank_id;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+	  		try	 { rs.close(); } catch (SQLException e) { ; }
+	  		rs = null;
+			}
+			
+		if (pt != null)
+			{
+	  		try	 { pt.close(); } catch (SQLException e) { ; }
+	  		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}*/
+	
+	public int getBankId(String name)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs	    	= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+
+		int bank_id			= 0;
+		pt = con.prepareStatement("select id from acc_config_head where name = ?");
+		pt.setString(1,name);
+		rs = pt.executeQuery();
+		if(rs.next())
+			bank_id	= rs.getInt(1);
+		return bank_id;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+	  		try	 { rs.close(); } catch (SQLException e) { ; }
+	  		rs = null;
+			}
+			
+		if (pt != null)
+			{
+	  		try	 { pt.close(); } catch (SQLException e) { ; }
+	  		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+////////////.............
+
+public void updateCompanyPatientDetails(String desig,String staff_no,String relation,String ref_no,String station,String letter_date,String from_date,String to_date,int comp_id,int det_id)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		
+		pt = con.prepareStatement("update acc_company_pat_details set desig=?,staff_no=?,relation=?,ref_no=?,station=?,letter_date=?,from_date=?,to_date=?,comp_acc_id=? where id=?");
+		pt.setString(1,desig);
+		pt.setString(2,staff_no);
+		pt.setString(3,relation);
+		pt.setString(4,ref_no);
+		pt.setString(5,station);
+		pt.setString(6,letter_date);
+		pt.setString(7,from_date);
+		pt.setString(8,to_date);
+		pt.setInt(9,comp_id);
+		pt.setInt(10,det_id);
+		pt.executeUpdate();
+		
+		con.commit();
+				}
+	catch(Exception e)
+		{
+		System.out.println("Error "+e);
+		con.rollback();
+		throw e;	
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+//////////////..............
+public HashMap BankReconcillation(String date1,String date2,int org_id,String bank_name)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs	    	= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		
+		HashMap major 	= new HashMap();
+		int bank_id		= getBankId(bank_name.trim());		
+		int trans_id	= 0;
+		int count 		= 0;
+	
+		//pt = con.prepareStatement("select a.id,d.code,a.vrno,a.vpat,b.id,e.name,b.amt,c.id,f.name,c.amt,date_format(a.user_date,'%d/%m/%Y') from acc_trans a left outer join acc_trans_db b on a.id and b.tid left outer join acc_trans_cr c on  b.tid = c.tid, acc_config_vrtypes d,acc_config_head e,acc_config_head f where a.id = b.tid and a.vrtype=d.vid and b.headid=e.id and c.headid=f.id and a.user_date between ? and ? and f.org_id = ? and e.org_id = ? and a.col_id=0 and f.type_id = 3 and a.vrtype = 1 and a.vrtype = 4 and a.trans_cheque = 0 order by a.user_date");
+		//pt = con.prepareStatement("SELECT a.id,d.code,a.vrno,a.vpat,b.id,e.name,b.amt,c.id,f.name,c.amt,DATE_FORMAT(a.user_date,'%d/%m/%Y'),a.vrtype  FROM (acc_trans a LEFT JOIN acc_trans_db b ON a.id AND b.tid LEFT JOIN acc_trans_cr c ON  b.tid = c.tid),acc_config_vrtypes d,acc_config_head e,acc_config_head f WHERE a.id = b.tid AND a.vrtype=d.vid AND b.headid=e.id AND c.headid=f.id AND a.user_date BETWEEN ? AND ? AND f.org_id = ? AND e.org_id = ? AND a.col_id=0 AND f.type_id = 3 AND (a.vrtype = 1 OR a.vrtype = 4) AND (b.headid = ? OR c.headid = ?) AND a.is_cheque = 1 AND a.transfer_cheque = 0 ORDER BY a.user_date,a.vrtype");
+		pt = con.prepareStatement("SELECT a.id,d.code,a.vrno,a.vpat,b.id,e.name,b.amt,c.id,f.name,c.amt,DATE_FORMAT(a.user_date,'%d/%m/%Y'),a.vrtype  FROM (acc_trans a LEFT JOIN acc_trans_db b ON a.id = b.tid LEFT JOIN acc_trans_cr c ON  a.id = c.tid),acc_config_vrtypes d,acc_config_head e,acc_config_head f WHERE a.id = b.tid AND a.vrtype=d.vid AND b.headid=e.id AND c.headid=f.id AND a.user_date BETWEEN ? AND ? AND f.org_id = ? AND e.org_id = ? AND a.col_id=0 AND (e.type_id = 3 OR f.type_id = 3) AND (a.vrtype = 1 OR a.vrtype = 4) AND (b.headid = ? OR c.headid = ?) AND a.is_cheque = 1 AND a.transfer_cheque = 0 AND a.bounced_cheque = 0 AND a.vrtype!=5 ORDER BY a.user_date,a.vrtype");
+		pt.setString(1,date1);
+		pt.setString(2,date2);
+		pt.setInt(3,org_id);
+		pt.setInt(4,org_id);
+		pt.setInt(5,bank_id);
+		pt.setInt(6,bank_id);
+		rs = pt.executeQuery();
+		while(rs.next())
+			{
+			int temp_trans 	= rs.getInt(1);
+
+			if(trans_id != temp_trans)
+				{
+				trans_id 	= temp_trans;
+		
+				Vector maj_vec = new Vector();
+				Vector trans_detail = new Vector();
+				trans_detail.addElement(rs.getString(11));
+				trans_detail.addElement(rs.getString(2)+" "+rs.getString(3));
+				trans_detail.addElement(rs.getString(4));
+				trans_detail.addElement(rs.getString(12));
+	
+				Hashtable db_hash = new Hashtable();
+				Hashtable cr_hash = new Hashtable();
+		
+				maj_vec.addElement(trans_detail);
+				maj_vec.addElement(db_hash);
+				maj_vec.addElement(cr_hash);
+				maj_vec.addElement(count+"");
+	
+				major.put(""+trans_id,maj_vec);
+				count++;
+				}
+
+			Vector maj_vec 		=  (Vector)major.get(""+trans_id);
+	
+			Hashtable db_hash	= (Hashtable)maj_vec.elementAt(1);
+			Hashtable cr_hash	= (Hashtable)maj_vec.elementAt(2);
+	
+			Vector db_details 	= new Vector();
+			db_details.addElement(rs.getString(6));
+			db_details.addElement(rs.getString(7));
+	
+			Vector cr_details 	= new Vector();
+			cr_details.addElement(rs.getString(9));
+			cr_details.addElement(rs.getString(10));
+	
+			db_hash.put(rs.getString(5),db_details);
+			cr_hash.put(rs.getString(8),cr_details);
+			}
+		return major;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+//////////////..........
+public Vector getCompanyMonthlySummary(String year,int month,int comp_id)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	ResultSet rs1			= null;
+	ResultSet rs2			= null;
+
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		
+		Vector vec	= new Vector();
+		Vector sub	= new Vector();
+		pt = con.prepareStatement("select a.pat_id,b.display_number,b.name,c.desig,c.staff_no,c.relation,c.ref_no,c.station,date_format(c.from_date,'%d/%m/%Y'),date_format(c.to_date,'%d/%m/%Y') from rec_patient b,(acc_company_account_receivables a left join acc_company_pat_details c on a.pat_id=c.pat_id and a.head_id=c.comp_acc_id and a.date between c.from_date and c.to_date) where a.pat_id=b.id and year(date)=? and month(date)=? and head_id=? group by a.pat_id order by b.name");
+		pt.setString(1,year);
+		pt.setInt(2,month);
+		pt.setInt(3,comp_id);
+		rs = pt.executeQuery();
+		while(rs.next())
+			{
+			Vector vec1	= new Vector();
+			int pat_id	= rs.getInt(1);
+			
+			vec1.addElement(pat_id+"");
+			vec1.addElement(rs.getString(2));
+			vec1.addElement(rs.getString(3));
+			vec1.addElement(rs.getString(4));
+			vec1.addElement(rs.getString(5));
+			vec1.addElement(rs.getString(6));
+			vec1.addElement(rs.getString(7));
+			vec1.addElement(rs.getString(8));
+			vec1.addElement(rs.getString(9));
+			vec1.addElement(rs.getString(10));
+			
+			
+			Hashtable hash	= new Hashtable();
+			///Registration Details
+			pt = con.prepareStatement("select sum(total),sum(disc),sum(paid),sum(balance) from rec_bills where is_cancelled=0 and balance!=0 and year(date)=? and month(date)=? and debit_id=? and pat_id=?");
+			pt.setString(1,year);
+			pt.setInt(2,month);
+			pt.setInt(3,comp_id);
+			pt.setInt(4,pat_id);
+			rs1 = pt.executeQuery();
+			if(rs1.next())
+				{
+				if(rs1.getString(1)!= null)
+					{
+					Vector sub1	= new Vector();
+					sub1.addElement(rs1.getString(1));
+					sub1.addElement(rs1.getString(2));
+					sub1.addElement(rs1.getString(3));
+					sub1.addElement(rs1.getString(4));
+					hash.put("CN",sub1);
+					
+					if(!sub.contains("CN"))
+						sub.addElement("CN");
+					}
+				}
+			
+//System.out.println("AA");
+			///Pharmacy Details
+			pt = con.prepareStatement("select sum(total),sum(disc),sum(paid),sum(balance) from ph_bills where is_cancelled=0 and balance!=0 and year(date)=? and month(date)=? and debit_id=? and pat_id=?");
+			pt.setString(1,year);
+			pt.setInt(2,month);
+			pt.setInt(3,comp_id);
+			pt.setInt(4,pat_id);
+			rs1 = pt.executeQuery();
+			if(rs1.next())
+				{
+				if(rs1.getString(1)!= null)
+					{
+					Vector sub1	= new Vector();
+					sub1.addElement(rs1.getString(1));
+					sub1.addElement(rs1.getString(2));
+					sub1.addElement(rs1.getString(3));
+					sub1.addElement(rs1.getString(4));
+					hash.put("DRUG",sub1);	
+
+					if(!sub.contains("DRUG"))
+						sub.addElement("DRUG");
+					}
+				}
+				
+			///Laboratory Details
+			pt = con.prepareStatement("select sum(total),sum(disc),sum(paid),sum(balance) from lab_bills where is_cancelled=0 and balance!=0 and year(date)=? and month(date)=? and debit_id=? and pat_id=?");
+			pt.setString(1,year);
+			pt.setInt(2,month);
+			pt.setInt(3,comp_id);
+			pt.setInt(4,pat_id);
+			rs1 = pt.executeQuery();
+			if(rs1.next())
+				{
+				if(rs1.getString(1)!= null)
+					{
+					Vector sub1	= new Vector();
+					sub1.addElement(rs1.getString(1));
+					sub1.addElement(rs1.getString(2));
+					sub1.addElement(rs1.getString(3));
+					sub1.addElement(rs1.getString(4));
+					hash.put("LAB",sub1);
+					
+					if(!sub.contains("LAB"))
+						sub.addElement("LAB");
+					}
+				}
+				
+			///General OP Bill Details
+			pt = con.prepareStatement("select sum(total),sum(disc),sum(paid),sum(balance) from cash_bills where is_cancelled=0 and balance!=0 and year(date)=? and month(date)=? and debit_id=? and pat_id=?");
+			pt.setString(1,year);
+			pt.setInt(2,month);
+			pt.setInt(3,comp_id);
+			pt.setInt(4,pat_id);
+			rs1 = pt.executeQuery();
+			if(rs1.next())
+				{
+				if(rs1.getString(1)!= null)
+					{
+					double total	= rs1.getDouble(1);
+					double disc		= rs1.getDouble(2);
+					double paid		= rs1.getDouble(3);
+					double balance	= rs1.getDouble(4);
+					
+					pt = con.prepareStatement("select c.name,sum(b.rate) from cash_bills a,cash_bill_particular_details b,cash_config_head c where a.id=b.bill_id and b.group_id=c.id and a.is_cancelled=0 and a.balance!=0 and year(a.date)=? and month(a.date)=? and debit_id=? and pat_id=? group by c.id");
+					pt.setString(1,year);
+					pt.setInt(2,month);
+					pt.setInt(3,comp_id);
+					pt.setInt(4,pat_id);
+					rs2 = pt.executeQuery();
+					while(rs2.next())
+						{
+						String name	= rs2.getString(1);
+						double amt	= rs2.getDouble(2);
+						
+						double temp_total	= amt;
+						double temp_disc	= amt;
+						double temp_paid	= 0;
+						double temp_bal		= 0;
+						if(disc < amt)
+							temp_disc	= disc;
+							
+						disc		-= temp_disc;
+						temp_paid	= temp_total - temp_disc;
+						
+						if(paid < temp_paid)
+							temp_paid	= paid;
+							
+						paid		-= temp_paid;
+						temp_bal	= (temp_total - temp_disc) - temp_paid;
+						
+						Vector sub1	= new Vector();
+						sub1.addElement(temp_total+"");
+						sub1.addElement(temp_disc+"");
+						sub1.addElement(temp_paid+"");
+						sub1.addElement(temp_bal+"");
+						hash.put(name,sub1);
+						
+						if(!sub.contains(name))
+							sub.addElement(name);
+						}
+					}
+				}
+				
+			///IP Bill Details
+			pt = con.prepareStatement("select sum(total),sum(disc),sum(paid),sum(balance) from ip_bills where is_cancelled=0 and balance!=0 and year(date)=? and month(date)=? and debit_id=? and pat_id=?");
+			pt.setString(1,year);
+			pt.setInt(2,month);
+			pt.setInt(3,comp_id);
+			pt.setInt(4,pat_id);
+			rs1 = pt.executeQuery();
+			if(rs1.next())
+				{
+				if(rs1.getString(1)!= null)
+					{
+					double total	= rs1.getDouble(1);
+					double disc		= rs1.getDouble(2);
+					double paid		= rs1.getDouble(3);
+					double balance	= rs1.getDouble(4);
+					
+					pt = con.prepareStatement("select c.name,sum(b.head_amt) from ip_bills a,ser_ip_pat_bill_contents b,acc_config_head c where a.bill_id=b.bill_id and b.acc_head_id=c.id and a.is_cancelled=0 and a.balance!=0 and year(a.date)=? and month(a.date)=? and debit_id=? and pat_id=? group by c.id");
+					pt.setString(1,year);
+					pt.setInt(2,month);
+					pt.setInt(3,comp_id);
+					pt.setInt(4,pat_id);
+					rs2 = pt.executeQuery();
+					while(rs2.next())
+						{
+						String name	= rs2.getString(1);
+						double amt	= rs2.getDouble(2);
+						
+						double temp_total	= amt;
+						double temp_disc	= amt;
+						double temp_paid	= 0;
+						double temp_bal		= 0;
+						if(disc < amt)
+							temp_disc	= disc;
+							
+						disc		-= temp_disc;
+						temp_paid	= temp_total - temp_disc;
+						
+						if(paid < temp_paid)
+							temp_paid	= paid;
+							
+						paid		-= temp_paid;
+						temp_bal	= (temp_total - temp_disc) - temp_paid;
+						
+						Vector sub1	= new Vector();
+						sub1.addElement(temp_total+"");
+						sub1.addElement(temp_disc+"");
+						sub1.addElement(temp_paid+"");
+						sub1.addElement(temp_bal+"");
+						hash.put(name,sub1);
+						
+						if(!sub.contains(name))
+							sub.addElement(name);
+						}
+					}
+				}
+			
+			vec1.addElement(hash);
+			vec.addElement(vec1);
+			}
+			
+		vec.addElement(sub);
+		return vec;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (rs1 != null)
+			{
+      		try	 { rs1.close(); } catch (SQLException e) { ; }
+      		rs1 = null;
+			}
+			
+		if (rs2 != null)
+			{
+      		try	 { rs2.close(); } catch (SQLException e) { ; }
+      		rs2 = null;
+			}
+
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+///////////..........
+public boolean getCompBillStatus(int rec_det_id,String date)throws Exception
+	{
+	Connection con			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+
+		boolean canContinue	= true;
+		StringTokenizer stk	= new StringTokenizer(date,"-");
+		String year			= stk.nextToken();
+		String month		= stk.nextToken();
+		String day			= stk.nextToken();
+
+		pt = con.prepareStatement("select * from acc_comp_account_not_included where recpt_det_id=? and month(date)=? and year(date)=?");
+		pt.setInt(1,rec_det_id);
+		pt.setString(2,month);
+		pt.setString(3,year);
+		rs = pt.executeQuery();
+		if(rs.next())
+			canContinue	= false;
+
+		return canContinue;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+
+		if(con!= null)
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;
+			}
+		}
+	}
+
+///////////////////////////////////////////////////////END OF FUNCTION////////////////////////////////////////////////////////////////////////////
+public double getOpeningBalance1(int head_id,String date) throws Exception
+    {
+	Connection con 			= null;
+	PreparedStatement pt	= null;
+	ResultSet rs			= null;
+	try
+	   {
+
+	   con						= util.DBConnectionManager.getConnectionFromPool();
+	   double amt = 0;
+
+	   int period_id  	= -1;
+	   int org_id     	= -1;
+	   double opn_bal	= 0;
+
+	   pt = con.prepareStatement("select period_id,org_id,opn_Dr-opn_Cr from acc_config_head  where  id = ?");
+	   pt.setInt(1,head_id);
+	   rs = pt.executeQuery();
+	   if(rs.next())
+	       {
+		   period_id 	= rs.getInt(1);
+		   org_id 		= rs.getInt(2);
+		   opn_bal		= rs.getDouble(3);
+	       }
+
+		int date_period = -1;
+	
+		pt = con.prepareStatement("select id from acc_config_org_periods where period_start <= ? and period_end >= ? and orgid = ?");
+		pt.setString(1,date);
+		pt.setString(2,date);
+		pt.setInt(3,org_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+		date_period 	= rs.getInt(1);
+
+		if(date_period >= period_id)
+		amt = opn_bal;
+
+		pt = con.prepareStatement("select sum(amt) from acc_trans a,acc_trans_db b where a.id = b.tid and b.headid = ? and a.period_id = ? AND a.bounced_cheque=0");
+		pt.setInt(1,head_id);
+		pt.setInt(2,date_period-1);
+		rs = pt.executeQuery();
+		if(rs.next())
+		amt += rs.getDouble(1);
+
+		pt = con.prepareStatement("select sum(amt) from acc_trans a,acc_trans_cr b where a.id = b.tid and b.headid = ? and a.period_id = ? AND a.bounced_cheque=0");
+		pt.setInt(1,head_id);
+		pt.setInt(2,date_period-1);
+		rs = pt.executeQuery();
+		if(rs.next())
+		amt = amt- rs.getDouble(1);
+
+		return amt;
+
+		}
+	finally
+		{
+		if (pt != null)
+			{
+			try	 { pt.close(); } catch (SQLException e) { ; }
+			pt = null;
+			}
+	
+		if (rs != null)
+			{
+			try	 { rs.close(); } catch (SQLException e) { ; }
+			rs = null;
+			}
+	
+		if(con!= null)
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;
+			}
+		}
+	
+	}
+
+///////////////////////////////////////////////
+
+public boolean checkIPPeriod(int pat_id,String date)throws Exception
+	{
+	Connection con			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+
+		boolean isIPPeriod	= false;
+		pt = con.prepareStatement("select * from ip_visit a,rec_patient_opvisits b where a.opvisit_id=b.id and a.is_dis=1 and ? between a.date and a.discharged_date and b.pat_id=?");
+		pt.setString(1,date);
+		pt.setInt(2,pat_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+			isIPPeriod	= true;
+	else
+			{
+			pt = con.prepareStatement("select * from ip_visit a,rec_patient_opvisits b where a.opvisit_id=b.id and a.is_dis=0 and a.date<=? and b.pat_id=?");
+			pt.setString(1,date);
+			pt.setInt(2,pat_id);
+			rs = pt.executeQuery();
+			if(rs.next())
+				isIPPeriod	= true;
+			}
+
+		return isIPPeriod;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+
+		if(con!= null)
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;
+			}
+		}
+	}
+
+///////////////////////////////////////////////////////END OF FUNCTION////////////////////////////////////////////////////////////////////////////
+public Vector getPeriodBalanceSheet(int org_id,int period_id)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		Vector vec			= new Vector();
+		Vector lia_vec		= new Vector();
+		Vector ass_vec		= new Vector();
+		
+		//pt = con.prepareStatement("select a.id,a.name,b.name,c.name,b.class,d.id from acc_config_head a,acc_config_maj_types b left outer join acc_config_head c on a.grp=c.id left outer join acc_config_discounts d on a.id=d.head_id where a.type_id=b.id and a.is_group=0 and(b.class='L' or class='A') and a.org_id=? order by b.id,c.name,a.name");
+		pt = con.prepareStatement("select a.id,a.name,b.name,c.name,b.class,d.id,b.id from acc_config_maj_types b,(acc_config_head a LEFT JOIN acc_config_head c ON a.grp=c.id LEFT JOIN acc_config_discounts d ON a.id=d.head_id) where a.type_id=b.id and a.is_group=0 and(b.class='L' or class='A') and a.org_id=? order by b.id,c.name,a.name");
+		pt.setInt(1,org_id);
+		rs = pt.executeQuery();
+		while(rs.next())
+			{
+			int head_id		= rs.getInt(1);
+			String head_name= rs.getString(2);
+			String grp_name	= rs.getString(3);
+			
+			if(rs.getString(4) != null)
+				grp_name	= rs.getString(4);
+			
+			String class_name	= rs.getString(5);
+			int acc_type		= rs.getInt(7);
+
+			if(rs.getString(6) != null)
+				continue;
+				
+			double cr_tot	= 0;
+			double db_tot	= 0;
+			double open_bal	= 0;
+			
+			Connection con1		= null;
+			ResultSet rs1		= null;
+			try
+				{
+				con1			= util.DBConnectionManager.getConnectionFromPool();
+			
+				pt = con1.prepareStatement("select open_bal from acc_trans_period_totals where head_id=? and period_id=?");
+				pt.setInt(1,head_id);
+				pt.setInt(2,period_id);
+				rs1 = pt.executeQuery();
+				if(rs1.next())
+					open_bal	= rs1.getDouble(1);
+					
+				pt = con1.prepareStatement("select sum(b.amt) from acc_trans a,acc_trans_db b where a.id=b.tid and b.headid=? and a.period_id=? AND a.bounced_cheque=0");
+				pt.setInt(1,head_id);
+				pt.setInt(2,period_id);
+				rs1 = pt.executeQuery();
+				if(rs1.next())
+					db_tot		= rs1.getDouble(1);
+					
+				pt = con1.prepareStatement("select sum(b.amt) from acc_trans a,acc_trans_cr b where a.id=b.tid and b.headid=? and a.period_id=? AND a.bounced_cheque=0");
+				pt.setInt(1,head_id);
+				pt.setInt(2,period_id);
+				rs1 = pt.executeQuery();
+				if(rs1.next())
+					cr_tot		= rs1.getDouble(1);
+
+				double fin_tot	= open_bal + db_tot - cr_tot;
+				
+				if(fin_tot != 0)
+					{
+					Vector vec1	= new Vector();
+					vec1.addElement(head_id+"");
+					vec1.addElement(head_name);
+					vec1.addElement(fin_tot+"");
+					vec1.addElement(grp_name);
+					vec1.addElement(acc_type+"");
+					
+					if(class_name.equals("L"))
+						lia_vec.addElement(vec1);
+					else
+						ass_vec.addElement(vec1);						
+					}
+				}
+			finally
+				{
+				if (rs1 != null)
+					{
+		      		try	 { rs1.close(); } catch (SQLException e) { ; }
+		      		rs1 = null;
+					}
+					
+				if(con1!= null)			
+					{
+					try{con1.close();}catch(Exception e){}
+					con1 = null;	
+					}
+				}
+			}
+			
+		vec.addElement(lia_vec);
+		vec.addElement(ass_vec);
+		
+		return vec;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+//////////////...............
+public HashMap BankReconcillation1(String date1,String date2,int org_id,String bank_name)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs	    	= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		
+		HashMap major 	= new HashMap();
+		int bank_id		= getBankId(bank_name.trim());		
+		int trans_id	= 0;
+		int count 		= 0;
+	
+		//pt = con.prepareStatement("select a.id,d.code,a.vrno,a.vpat,b.id,e.name,b.amt,c.id,f.name,c.amt,date_format(a.user_date,'%d/%m/%Y') from acc_trans a left outer join acc_trans_db b on a.id and b.tid left outer join acc_trans_cr c on  b.tid = c.tid, acc_config_vrtypes d,acc_config_head e,acc_config_head f where a.id = b.tid and a.vrtype=d.vid and b.headid=e.id and c.headid=f.id and a.user_date between ? and ? and f.org_id = ? and e.org_id = ? and a.col_id=0 and f.type_id = 3 and a.vrtype = 1 and a.vrtype = 4 and a.trans_cheque = 0 order by a.user_date");
+		//pt = con.prepareStatement("SELECT a.id,d.code,a.vrno,a.vpat,b.id,e.name,b.amt,c.id,f.name,c.amt,DATE_FORMAT(a.user_date,'%d/%m/%Y'),a.vrtype  FROM (acc_trans a LEFT JOIN acc_trans_db b ON a.id AND b.tid LEFT JOIN acc_trans_cr c ON  b.tid = c.tid),acc_config_vrtypes d,acc_config_head e,acc_config_head f WHERE a.id = b.tid AND a.vrtype=d.vid AND b.headid=e.id AND c.headid=f.id AND a.user_date BETWEEN ? AND ? AND f.org_id = ? AND e.org_id = ? AND a.col_id=0 AND f.type_id = 3 AND (a.vrtype = 1 OR a.vrtype = 4) AND (b.headid = ? OR c.headid = ?) AND a.is_cheque = 1 AND a.transfer_cheque = 0 ORDER BY a.user_date,a.vrtype");
+		//pt = con.prepareStatement("SELECT a.id,d.code,a.vrno,a.vpat,b.id,e.name,b.amt,c.id,f.name,c.amt,DATE_FORMAT(a.user_date,'%d/%m/%Y'),a.vrtype,g.number  FROM (acc_trans a LEFT JOIN acc_trans_db b ON a.id = b.tid LEFT JOIN acc_trans_cr c ON  a.id = c.tid),acc_config_vrtypes d,acc_config_head e,acc_config_head f,acc_trans_bank_detail g WHERE a.id=g.trans_id AND  a.id = b.tid AND a.vrtype=d.vid AND b.headid=e.id AND c.headid=f.id AND a.user_date BETWEEN ? AND ? AND f.org_id = ? AND e.org_id = ? AND a.col_id=0 AND (e.type_id = 3 OR f.type_id = 3) AND (a.vrtype = 1 OR a.vrtype = 4 OR a.vrtype=11) AND (b.headid = ? OR c.headid = ?) AND a.transfer_cheque = 0 AND a.bounced_cheque = 0 AND a.vrtype!=5 ORDER BY a.user_date,a.vrtype");
+		pt = con.prepareStatement("SELECT a.id,d.code,a.vrno,a.vpat,b.id,e.name,b.amt,c.id,f.name,c.amt,DATE_FORMAT(g.valid_date,'%d/%m/%Y'),a.vrtype,g.number  FROM (acc_trans a LEFT JOIN acc_trans_db b ON a.id = b.tid LEFT JOIN acc_trans_cr c ON  a.id = c.tid),acc_config_vrtypes d,acc_config_head e,acc_config_head f,acc_trans_bank_detail g WHERE a.id=g.trans_id AND  a.id = b.tid AND a.vrtype=d.vid AND b.headid=e.id AND c.headid=f.id AND a.user_date BETWEEN ? AND ? AND f.org_id = ? AND e.org_id = ? AND a.col_id=0 AND (e.type_id = 3 OR f.type_id = 3) AND (a.vrtype = 1 OR a.vrtype = 4 OR a.vrtype=11) AND (b.headid = ? OR c.headid = ?) AND a.transfer_cheque = 0 AND a.bounced_cheque = 0 AND a.vrtype!=5 ORDER BY a.user_date,a.vrtype");
+		pt.setString(1,date1);
+		pt.setString(2,date2);
+		pt.setInt(3,org_id);
+		pt.setInt(4,org_id);
+		pt.setInt(5,bank_id);
+		pt.setInt(6,bank_id);
+		rs = pt.executeQuery();
+		while(rs.next())
+			{
+			int temp_trans 	= rs.getInt(1);
+
+			if(trans_id != temp_trans)
+				{
+				trans_id 	= temp_trans;
+		
+				Vector maj_vec = new Vector();
+				Vector trans_detail = new Vector();
+				trans_detail.addElement(rs.getString(11));
+				trans_detail.addElement(rs.getString(2)+" "+rs.getString(3));
+				trans_detail.addElement(rs.getString(4));
+				trans_detail.addElement(rs.getString(12));
+				trans_detail.addElement(rs.getString(13));
+				Hashtable db_hash = new Hashtable();
+				Hashtable cr_hash = new Hashtable();
+		
+				maj_vec.addElement(trans_detail);
+				maj_vec.addElement(db_hash);
+				maj_vec.addElement(cr_hash);
+				maj_vec.addElement(count+"");
+	
+				major.put(""+trans_id,maj_vec);
+				count++;
+				}
+
+			Vector maj_vec 		=  (Vector)major.get(""+trans_id);
+	
+			Hashtable db_hash	= (Hashtable)maj_vec.elementAt(1);
+			Hashtable cr_hash	= (Hashtable)maj_vec.elementAt(2);
+	
+			Vector db_details 	= new Vector();
+			db_details.addElement(rs.getString(6));
+			db_details.addElement(rs.getString(7));
+	
+			Vector cr_details 	= new Vector();
+			cr_details.addElement(rs.getString(9));
+			cr_details.addElement(rs.getString(10));
+	
+			db_hash.put(rs.getString(5),db_details);
+			cr_hash.put(rs.getString(8),cr_details);
+			}
+		return major;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+//////////////..........		
+public Vector getAllMonths() throws Exception
+	{
+	Connection con 		= null;
+	PreparedStatement pt	= null;
+	ResultSet rs		= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		Vector vec			= new Vector();
+	
+		pt = con.prepareStatement("select id,name from admin_months ");
+		rs = pt.executeQuery();
+		while(rs.next())
+			{
+			Vector vec1=new Vector();
+			vec1.addElement(rs.getString(1));
+			vec1.addElement(rs.getString(2));
+			vec.addElement(vec1);
+			}
+			
+		return vec;
+		}
+	finally
+		{
+		if (pt != null)
+			{
+			try	 { pt.close(); } catch (SQLException e) { ; }
+			pt = null;
+			}
+			
+		if (rs != null)
+			{
+			try	 { rs.close(); } catch (SQLException e) { ; }
+			rs = null;
+			}
+	
+		if(con!= null)
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;
+			}
+		}
+
+	}
+/////////////////........
+public Vector getCompReceiptDetailsToday(int comp_id,boolean is_ip)throws Exception
+	{
+	Connection con1			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	ResultSet rs1			= null;
+	ResultSet rs2			= null;
+	try
+		{
+		con1				= util.DBConnectionManager.getConnectionFromPool();
+
+		Vector vec	= new Vector();
+		Vector sub	= new Vector();
+		String date	= new SimpleDateFormat("yyyy-MM-dd").format(new java.sql.Date(System.currentTimeMillis()));
+
+		pt = con1.prepareStatement("SELECT a.pat_id,b.display_number,b.name,c.desig,c.staff_no,c.relation,c.ref_no,c.station,DATE_FORMAT(c.from_date,'%d/%m/%Y'),DATE_FORMAT(c.to_date,'%d/%m/%Y'),d.gname1,d.gtype,d.sex FROM rec_patient b,rec_patient_details d,acc_company_account_receivables a LEFT OUTER JOIN acc_company_pat_details c ON a.pat_id=c.pat_id AND a.head_id=c.comp_acc_id AND a.date BETWEEN c.from_date AND c.to_date WHERE a.pat_id=b.id AND b.id=d.pat_id AND a.pending_amt>0 AND a.date=CURRENT_DATE AND head_id=? GROUP BY a.pat_id ORDER BY b.name");
+		pt.setInt(1,comp_id);
+		rs = pt.executeQuery();
+		while(rs.next())
+			{
+			int pat_id	= rs.getInt(1);
+
+			Hashtable hash	= new Hashtable();
+			String bills	= "";
+
+			Connection con			= null;
+		try
+			{
+			con					= util.DBConnectionManager.getConnectionFromPool();
+			///Registration Details  Mod Id = 6
+			if(!is_ip)
+				{
+				double reg_total= 0;
+				double reg_disc	= 0;
+				double reg_paid	= 0;
+				double reg_bal	= 0;
+				pt = con.prepareStatement("select a.date,a.total,a.disc,a.paid,a.balance,b.id from rec_bills a,acc_company_account_receivables b where b.head_id=a.debit_id and a.pat_id=b.pat_id and a.id=b.bill_id and a.is_cancelled=0 and a.balance!=0 and b.pending_amt>0 and b.date=current_date and b.mod_id=6 and a.debit_id=? and a.pat_id=?");
+				pt.setInt(1,comp_id);
+				pt.setInt(2,pat_id);
+				rs1 = pt.executeQuery();
+				while(rs1.next())
+					{
+					int rec_det_id	= rs1.getInt(6);
+
+					boolean canContinue	= getCompBillStatus(rec_det_id,date);
+					if(!canContinue)
+						continue;
+
+					reg_total	+= rs1.getDouble(2);
+					reg_disc	+= rs1.getDouble(3);
+					reg_paid	+= rs1.getDouble(4);
+					reg_bal		+= rs1.getDouble(5);
+
+					bills		+= rec_det_id+":";
+					}
+
+				if(reg_total != 0)
+					{
+					Vector sub1	= new Vector();
+					sub1.addElement(reg_total+"");
+					sub1.addElement(reg_disc+"");
+					sub1.addElement(reg_paid+"");
+					sub1.addElement(reg_bal+"");
+					hash.put("CN",sub1);
+
+					if(!sub.contains("CN"))
+						sub.addElement("CN");
+					}
+				}
+
+
+			///Pharmacy Details  Mod Id = 4
+			double pharma_total	= 0;
+			double pharma_disc	= 0;
+			double pharma_paid	= 0;
+			double pharma_bal	= 0;
+			pt = con.prepareStatement("select a.date,a.total,a.disc,a.paid,a.balance,b.id from ph_bills a,acc_company_account_receivables b where b.head_id=a.debit_id and a.pat_id=b.pat_id and a.id=b.bill_id and a.is_cancelled=0 and a.balance!=0 and b.pending_amt>0 and b.date=current_date and b.mod_id=4 and a.debit_id=? and a.pat_id=?");
+			pt.setInt(1,comp_id);
+			pt.setInt(2,pat_id);
+			rs1 = pt.executeQuery();
+			while(rs1.next())
+				{
+				int rec_det_id	= rs1.getInt(6);
+
+				boolean canContinue	= getCompBillStatus(rec_det_id,date);
+				if(!canContinue)
+					continue;
+
+				boolean isIPPeriod	= checkIPPeriod(pat_id,rs1.getString(1));
+				if((!isIPPeriod && is_ip) || (isIPPeriod && !is_ip))
+					continue;
+
+				pharma_total+= rs1.getDouble(2);
+				pharma_disc	+= rs1.getDouble(3);
+				pharma_paid	+= rs1.getDouble(4);
+				pharma_bal	+= rs1.getDouble(5);
+
+				bills		+= rec_det_id+":";
+				}
+
+			if(pharma_total != 0)
+				{
+				Vector sub1	= new Vector();
+				sub1.addElement(pharma_total+"");
+				sub1.addElement(pharma_disc+"");
+				sub1.addElement(pharma_paid+"");
+				sub1.addElement(pharma_bal+"");
+				hash.put("DRUG",sub1);
+
+				if(!sub.contains("DRUG"))
+					sub.addElement("DRUG");
+				}
+
+			///Laboratory Details  Mod Id = 5
+			double lab_total= 0;
+			double lab_disc	= 0;
+			double lab_paid	= 0;
+			double lab_bal	= 0;
+			pt = con.prepareStatement("select a.date,a.total,a.disc,a.paid,a.balance,b.id from lab_bills a,acc_company_account_receivables b where b.head_id=a.debit_id and a.pat_id=b.pat_id and a.id=b.bill_id and a.is_cancelled=0 and a.balance!=0 and b.pending_amt>0 and b.date=current_date and b.mod_id=5 and a.debit_id=? and a.pat_id=?");
+			pt.setInt(1,comp_id);
+			pt.setInt(2,pat_id);
+			rs1 = pt.executeQuery();
+			while(rs1.next())
+				{
+				int rec_det_id	= rs1.getInt(6);
+
+				boolean canContinue	= getCompBillStatus(rec_det_id,date);
+				if(!canContinue)
+					continue;
+
+				boolean isIPPeriod	= checkIPPeriod(pat_id,rs1.getString(1));
+				if((!isIPPeriod && is_ip) || (isIPPeriod && !is_ip))
+					continue;
+
+				lab_total	+= rs1.getDouble(2);
+				lab_disc	+= rs1.getDouble(3);
+				lab_paid	+= rs1.getDouble(4);
+				lab_bal		+= rs1.getDouble(5);
+
+				bills		+= rec_det_id+":";
+				}
+
+			if(lab_total != 0)
+				{
+				Vector sub1	= new Vector();
+				sub1.addElement(lab_total+"");
+				sub1.addElement(lab_disc+"");
+				sub1.addElement(lab_paid+"");
+				sub1.addElement(lab_bal+"");
+				hash.put("LAB",sub1);
+
+				if(!sub.contains("LAB"))
+					sub.addElement("LAB");
+				}
+
+			///General OP Bill Details  Mod Id = 3
+			pt = con.prepareStatement("select a.total,a.disc,a.paid,a.balance,a.id,a.date,b.id from cash_bills a,acc_company_account_receivables b where b.head_id=a.debit_id and a.pat_id=b.pat_id and a.id=b.bill_id and a.is_cancelled=0 and a.balance!=0 and b.pending_amt>0 and b.date=current_date and b.mod_id=3 and a.debit_id=? and a.pat_id=?");
+			pt.setInt(1,comp_id);
+			pt.setInt(2,pat_id);
+			rs1 = pt.executeQuery();
+			while(rs1.next())
+				{
+				int rec_det_id	= rs1.getInt(7);
+
+				boolean canContinue	= getCompBillStatus(rec_det_id,date);
+				if(!canContinue)
+					continue;
+
+				boolean isIPPeriod	= checkIPPeriod(pat_id,rs1.getString(6));
+				if((!isIPPeriod && is_ip) || (isIPPeriod && !is_ip))
+					continue;
+
+				double total	= rs1.getDouble(1);
+				double disc		= rs1.getDouble(2);
+				double paid		= rs1.getDouble(3);
+				double balance	= rs1.getDouble(4);
+				int bill_id		= rs1.getInt(5);
+				double org_bal	= balance;
+
+				bills		+= rec_det_id+":";
+
+				pt = con.prepareStatement("select e.name,sum(b.rate),e.head_desc from cash_bills a,cash_bill_particular_details b,cash_config_head c,acc_company_account_receivables d,acc_config_head e where a.id=b.bill_id and b.group_id=c.id and a.pat_id=d.pat_id and a.debit_id=d.head_id and a.id=d.bill_id and c.income_head=e.id and d.pending_amt>0 and a.is_cancelled=0 and a.balance!=0 and d.mod_id=3 and a.id=? group by e.id");
+				pt.setInt(1,bill_id);
+				rs2 = pt.executeQuery();
+				while(rs2.next() && org_bal >0)
+					{
+					String name	= rs2.getString(1);
+					double amt	= rs2.getDouble(2);
+					String code	= rs2.getString(3);
+
+					if(!code.equals(""))
+						name	= code;
+
+					if(amt > org_bal)
+						amt		= org_bal;
+
+					double temp_total	= amt;
+					double temp_disc	= amt;
+					double temp_paid	= 0;
+					double temp_bal		= 0;
+					if(disc < amt)
+						temp_disc	= disc;
+
+					disc		-= temp_disc;
+					temp_paid	= temp_total - temp_disc;
+
+					if(paid < temp_paid)
+						temp_paid	= paid;
+
+					paid		-= temp_paid;
+					temp_bal	= (temp_total - temp_disc) - temp_paid;
+
+					if(hash.get(name) != null)
+						{
+						Vector temp	= (Vector)hash.get(name);
+						temp_total	+= Double.parseDouble(temp.elementAt(0).toString());
+						temp_disc	+= Double.parseDouble(temp.elementAt(1).toString());
+						temp_paid	+= Double.parseDouble(temp.elementAt(2).toString());
+						temp_bal	+= Double.parseDouble(temp.elementAt(3).toString());
+						}
+
+					Vector sub1	= new Vector();
+					sub1.addElement(temp_total+"");
+					sub1.addElement(temp_disc+"");
+					sub1.addElement(temp_paid+"");
+					sub1.addElement(temp_bal+"");
+					hash.put(name,sub1);
+
+					if(!sub.contains(name))
+						sub.addElement(name);
+
+					org_bal	-= amt;
+					}
+				}
+
+			///IP Bill Details  Mod Id = 2
+			if(is_ip)
+				{
+				///Single Debit Head Details
+				pt = con.prepareStatement("select a.total,a.disc,a.paid,a.balance,a.id,b.id from ip_bills a,acc_company_account_receivables b where b.head_id=a.debit_id and a.pat_id=b.pat_id and a.id=b.bill_id and a.is_cancelled=0 and a.balance!=0 and b.pending_amt>0 and b.date=current_date and b.mod_id=2 and a.debit_id=? and a.pat_id=?");
+				pt.setInt(1,comp_id);
+				pt.setInt(2,pat_id);
+				rs1 = pt.executeQuery();
+				while(rs1.next())
+					{
+					int rec_det_id	= rs1.getInt(6);
+
+					boolean canContinue	= getCompBillStatus(rec_det_id,date);
+					if(!canContinue)
+						continue;
+
+					double total	= rs1.getDouble(1);
+					double disc		= rs1.getDouble(2);
+					double paid		= rs1.getDouble(3);
+					double balance	= rs1.getDouble(4);
+					int bill_id		= rs1.getInt(5);
+					double org_bal	= balance;
+
+					bills		+= rec_det_id+":";
+
+					pt = con.prepareStatement("select c.name,sum(b.amt),c.head_desc from ip_bills a,ser_ip_pat_bill_contents b,acc_config_head c,acc_company_account_receivables d where a.bill_id=b.bill_id and b.acc_head_id=c.id and a.pat_id=d.pat_id and a.id=d.bill_id and a.debit_id=d.head_id and d.pending_amt>0 and a.is_cancelled=0 and a.balance!=0 and d.mod_id=2 and a.id=? group by c.id");
+					pt.setInt(1,bill_id);
+					rs2 = pt.executeQuery();
+					while(rs2.next() && org_bal > 0)
+						{
+						String name	= rs2.getString(1);
+						double amt	= rs2.getDouble(2);
+						String code	= rs2.getString(3);
+
+						if(!code.equals(""))
+							name	= code;
+
+						if(amt > org_bal)
+							amt		= org_bal;
+
+						double temp_total	= amt;
+						double temp_disc	= amt;
+						double temp_paid	= 0;
+						double temp_bal		= 0;
+						if(disc < amt)
+							temp_disc	= disc;
+
+						disc		-= temp_disc;
+						temp_paid	= temp_total - temp_disc;
+
+						if(paid < temp_paid)
+							temp_paid	= paid;
+
+						paid		-= temp_paid;
+						temp_bal	= (temp_total - temp_disc) - temp_paid;
+
+						if(hash.get(name) != null)
+							{
+							Vector temp	= (Vector)hash.get(name);
+							temp_total	+= Double.parseDouble(temp.elementAt(0).toString());
+							temp_disc	+= Double.parseDouble(temp.elementAt(1).toString());
+							temp_paid	+= Double.parseDouble(temp.elementAt(2).toString());
+							temp_bal	+= Double.parseDouble(temp.elementAt(3).toString());
+							}
+
+						Vector sub1	= new Vector();
+						sub1.addElement(temp_total+"");
+						sub1.addElement(temp_disc+"");
+						sub1.addElement(temp_paid+"");
+						sub1.addElement(temp_bal+"");
+						hash.put(name,sub1);
+
+						if(!sub.contains(name))
+							sub.addElement(name);
+
+						org_bal	-= amt;
+						}
+					}
+
+				/// Multiple Debit Head Details
+				pt = con.prepareStatement("select a.amount,a.bill_id,b.id from ip_bill_debit_details a,acc_company_account_receivables b where b.head_id=a.head_id and a.pat_id=b.pat_id and a.bill_id=b.bill_id and a.is_valid=1 and b.pending_amt>0 and b.date=current_date and b.mod_id=2 and a.head_id=? and a.pat_id=?");
+				pt.setInt(1,comp_id);
+				pt.setInt(2,pat_id);
+				rs1 = pt.executeQuery();
+				while(rs1.next())
+					{
+					int rec_det_id	= rs1.getInt(3);
+
+					boolean canContinue	= getCompBillStatus(rec_det_id,date);
+					if(!canContinue)
+						continue;
+
+					double balance	= rs1.getDouble(1);
+					double paid		= 0;
+					double disc		= 0;
+					int bill_id		= rs1.getInt(2);
+					double org_bal	= balance;
+
+					bills		+= rec_det_id+":";
+
+					pt = con.prepareStatement("select c.name,sum(b.amt),c.head_desc from ip_bills a,ser_ip_pat_bill_contents b,acc_config_head c,acc_company_account_receivables d,ip_bill_debit_details e where a.bill_id=b.bill_id and b.acc_head_id=c.id and a.pat_id=d.pat_id and a.id=d.bill_id and e.pat_id=d.pat_id and a.id=e.bill_id and e.head_id=d.head_id and e.bill_id=d.bill_id and d.pending_amt>0 and a.is_cancelled=0 and a.balance!=0 and d.mod_id=2 and e.bill_id=? and e.head_id=? group by c.id");
+					pt.setInt(1,bill_id);
+					pt.setInt(2,comp_id);
+					rs2 = pt.executeQuery();
+					while(rs2.next() && org_bal > 0)
+						{
+						String name	= rs2.getString(1);
+						double amt	= rs2.getDouble(2);
+						String code	= rs2.getString(3);
+
+						if(!code.equals(""))
+							name	= code;
+
+						if(amt > org_bal)
+							amt		= org_bal;
+
+						double temp_total	= amt;
+						double temp_disc	= amt;
+						double temp_paid	= 0;
+						double temp_bal		= 0;
+						if(disc < amt)
+							temp_disc	= disc;
+
+						disc		-= temp_disc;
+						temp_paid	= temp_total - temp_disc;
+
+						if(paid < temp_paid)
+							temp_paid	= paid;
+
+						paid		-= temp_paid;
+						temp_bal	= (temp_total - temp_disc) - temp_paid;
+
+						if(hash.get(name) != null)
+							{
+							Vector temp	= (Vector)hash.get(name);
+							temp_total	+= Double.parseDouble(temp.elementAt(0).toString());
+							temp_disc	+= Double.parseDouble(temp.elementAt(1).toString());
+							temp_paid	+= Double.parseDouble(temp.elementAt(2).toString());
+							temp_bal	+= Double.parseDouble(temp.elementAt(3).toString());
+							}
+
+						Vector sub1	= new Vector();
+						sub1.addElement(temp_total+"");
+						sub1.addElement(temp_disc+"");
+						sub1.addElement(temp_paid+"");
+						sub1.addElement(temp_bal+"");
+						hash.put(name,sub1);
+
+						if(!sub.contains(name))
+							sub.addElement(name);
+
+						org_bal	-= amt;
+						}
+					}	/// End of inner While loop
+				}	/// End of If IP Breakup
+
+			}	/// End of Inner Try
+		finally
+				{
+				if(con!= null)
+					{
+					try{con.close();}catch(Exception e){}
+					con = null;
+					}
+				}
+
+			if(hash.isEmpty())	/// If Bills not Available
+				continue;
+
+			hash.put("BILLS",bills);
+			Vector vec1	= new Vector();
+			vec1.addElement(pat_id+"");
+			vec1.addElement(rs.getString(2));
+			vec1.addElement(rs.getString(3));
+			vec1.addElement(rs.getString(4));
+			vec1.addElement(rs.getString(5));
+			vec1.addElement(rs.getString(6));
+			vec1.addElement(rs.getString(7));
+			vec1.addElement(rs.getString(8));
+			vec1.addElement(rs.getString(9));
+			vec1.addElement(rs.getString(10));
+			vec1.addElement(rs.getString(11));
+			vec1.addElement(rs.getString(12));
+			vec1.addElement(rs.getString(13));
+			vec1.addElement(hash);
+//System.out.println("JJJJ");			
+			vec.addElement(vec1);
+			}
+
+		vec.addElement(sub);
+
+		return vec;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+
+		if (rs1 != null)
+			{
+      		try	 { rs1.close(); } catch (SQLException e) { ; }
+      		rs1 = null;
+			}
+
+		if (rs2 != null)
+			{
+      		try	 { rs2.close(); } catch (SQLException e) { ; }
+      		rs2 = null;
+			}
+
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+
+		if(con1!= null)
+			{
+			try{con1.close();}catch(Exception e){}
+			con1 = null;
+			}
+		}
+	}
+
+///////////////////////////////////////////////////////END OF FUNCTION////////////////////////////////////////////////////////////////////////////
+public Vector getCompReceiptDetailsOlder(int comp_id,String date,boolean is_ip)throws Exception
+	{
+	Connection con1			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	ResultSet rs1			= null;
+	ResultSet rs2			= null;
+	try
+		{
+		con1				= util.DBConnectionManager.getConnectionFromPool();
+
+		Vector vec	= new Vector();
+		Vector sub	= new Vector();
+
+		pt = con1.prepareStatement("select a.pat_id,b.display_number,b.name,c.desig,c.staff_no,c.relation,c.ref_no,c.station,date_format(c.from_date,'%d/%m/%Y'),date_format(c.to_date,'%d/%m/%Y'),d.gname1,d.gtype,d.sex from rec_patient b,rec_patient_details d,acc_company_account_receivables a left outer join acc_company_pat_details c on a.pat_id=c.pat_id and a.head_id=c.comp_acc_id and a.date between c.from_date and c.to_date where a.pat_id=b.id and b.id=d.pat_id and a.pending_amt>0 and a.date<=? and head_id=? group by a.pat_id order by b.name");
+		pt.setString(1,date);
+		pt.setInt(2,comp_id);
+		rs = pt.executeQuery();
+		while(rs.next())
+			{
+			int pat_id	= rs.getInt(1);
+
+			Hashtable hash	= new Hashtable();
+			String bills	= "";
+
+			Connection con			= null;
+		try
+			{
+			con					= util.DBConnectionManager.getConnectionFromPool();
+			///Registration Details  Mod Id = 6
+			if(!is_ip)
+				{
+				double reg_total= 0;
+				double reg_disc	= 0;
+				double reg_paid	= 0;
+				double reg_bal	= 0;
+				pt = con.prepareStatement("select a.date,a.total,a.disc,a.paid,a.balance,b.id from rec_bills a,acc_company_account_receivables b where b.head_id=a.debit_id and a.pat_id=b.pat_id and a.id=b.bill_id and a.is_cancelled=0 and a.balance!=0 and b.pending_amt>0 and b.date<=? and b.mod_id=6 and a.debit_id=? and a.pat_id=?");
+				pt.setString(1,date);
+				pt.setInt(2,comp_id);
+				pt.setInt(3,pat_id);
+				rs1 = pt.executeQuery();
+				while(rs1.next())
+					{
+					int rec_det_id	= rs1.getInt(6);
+
+					boolean canContinue	= getCompBillStatus(rec_det_id,date);
+					if(!canContinue)
+						continue;
+
+					reg_total	+= rs1.getDouble(2);
+					reg_disc	+= rs1.getDouble(3);
+					reg_paid	+= rs1.getDouble(4);
+					reg_bal		+= rs1.getDouble(5);
+
+					bills		+= rec_det_id+":";
+					}
+
+				if(reg_total != 0)
+					{
+					Vector sub1	= new Vector();
+					sub1.addElement(reg_total+"");
+					sub1.addElement(reg_disc+"");
+					sub1.addElement(reg_paid+"");
+					sub1.addElement(reg_bal+"");
+					hash.put("CN",sub1);
+
+					if(!sub.contains("CN"))
+						sub.addElement("CN");
+					}
+				}
+
+
+			///Pharmacy Details  Mod Id = 4
+			double pharma_total	= 0;
+			double pharma_disc	= 0;
+			double pharma_paid	= 0;
+			double pharma_bal	= 0;
+			pt = con.prepareStatement("select a.date,a.total,a.disc,a.paid,a.balance,b.id from ph_bills a,acc_company_account_receivables b where b.head_id=a.debit_id and a.pat_id=b.pat_id and a.id=b.bill_id and a.is_cancelled=0 and a.balance!=0 and b.pending_amt>0 and b.date<=? and b.mod_id=4 and a.debit_id=? and a.pat_id=?");
+			pt.setString(1,date);
+			pt.setInt(2,comp_id);
+			pt.setInt(3,pat_id);
+			rs1 = pt.executeQuery();
+			while(rs1.next())
+				{
+				int rec_det_id	= rs1.getInt(6);
+
+				boolean canContinue	= getCompBillStatus(rec_det_id,date);
+				if(!canContinue)
+					continue;
+
+				boolean isIPPeriod	= checkIPPeriod(pat_id,rs1.getString(1));
+				if((!isIPPeriod && is_ip) || (isIPPeriod && !is_ip))
+					continue;
+
+				pharma_total+= rs1.getDouble(2);
+				pharma_disc	+= rs1.getDouble(3);
+				pharma_paid	+= rs1.getDouble(4);
+				pharma_bal	+= rs1.getDouble(5);
+
+				bills		+= rec_det_id+":";
+				}
+
+			if(pharma_total != 0)
+				{
+				Vector sub1	= new Vector();
+				sub1.addElement(pharma_total+"");
+				sub1.addElement(pharma_disc+"");
+				sub1.addElement(pharma_paid+"");
+				sub1.addElement(pharma_bal+"");
+				hash.put("DRUG",sub1);
+
+				if(!sub.contains("DRUG"))
+					sub.addElement("DRUG");
+				}
+
+			///Laboratory Details  Mod Id = 5
+			double lab_total= 0;
+			double lab_disc	= 0;
+			double lab_paid	= 0;
+			double lab_bal	= 0;
+			pt = con.prepareStatement("select a.date,a.total,a.disc,a.paid,a.balance,b.id from lab_bills a,acc_company_account_receivables b where b.head_id=a.debit_id and a.pat_id=b.pat_id and a.id=b.bill_id and a.is_cancelled=0 and a.balance!=0 and b.pending_amt>0 and b.date<=? and b.mod_id=5 and a.debit_id=? and a.pat_id=?");
+			pt.setString(1,date);
+			pt.setInt(2,comp_id);
+			pt.setInt(3,pat_id);
+			rs1 = pt.executeQuery();
+			while(rs1.next())
+				{
+				int rec_det_id	= rs1.getInt(6);
+
+				boolean canContinue	= getCompBillStatus(rec_det_id,date);
+				if(!canContinue)
+					continue;
+
+				boolean isIPPeriod	= checkIPPeriod(pat_id,rs1.getString(1));
+				if((!isIPPeriod && is_ip) || (isIPPeriod && !is_ip))
+					continue;
+
+				lab_total	+= rs1.getDouble(2);
+				lab_disc	+= rs1.getDouble(3);
+				lab_paid	+= rs1.getDouble(4);
+				lab_bal		+= rs1.getDouble(5);
+
+				bills		+= rec_det_id+":";
+				}
+
+			if(lab_total != 0)
+				{
+				Vector sub1	= new Vector();
+				sub1.addElement(lab_total+"");
+				sub1.addElement(lab_disc+"");
+				sub1.addElement(lab_paid+"");
+				sub1.addElement(lab_bal+"");
+				hash.put("LAB",sub1);
+
+				if(!sub.contains("LAB"))
+					sub.addElement("LAB");
+				}
+
+			///General OP Bill Details  Mod Id = 3
+			pt = con.prepareStatement("select a.total,a.disc,a.paid,a.balance,a.id,a.date,b.id from cash_bills a,acc_company_account_receivables b where b.head_id=a.debit_id and a.pat_id=b.pat_id and a.id=b.bill_id and a.is_cancelled=0 and a.balance!=0 and b.pending_amt>0 and b.date<=? and b.mod_id=3 and a.debit_id=? and a.pat_id=?");
+			pt.setString(1,date);
+			pt.setInt(2,comp_id);
+			pt.setInt(3,pat_id);
+			rs1 = pt.executeQuery();
+			while(rs1.next())
+				{
+				int rec_det_id	= rs1.getInt(7);
+
+				boolean canContinue	= getCompBillStatus(rec_det_id,date);
+				if(!canContinue)
+					continue;
+
+				boolean isIPPeriod	= checkIPPeriod(pat_id,rs1.getString(6));
+				if((!isIPPeriod && is_ip) || (isIPPeriod && !is_ip))
+					continue;
+
+				double total	= rs1.getDouble(1);
+				double disc		= rs1.getDouble(2);

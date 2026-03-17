@@ -1,0 +1,7 @@
+D:\APPLICATION\BILLING\billing\WEB-INF\classes\accounts\AccountBean.java
+D:\APPLICATION\BILLING\billing\WEB-INF\classes\accounts\AccountBean_2.java
+D:\APPLICATION\BILLING\billing\WEB-INF\classes\accounts\StatementBean.java
+D:\APPLICATION\BILLING\billing\WEB-INF\classes\billing\billingBean.java
+D:\APPLICATION\BILLING\billing\WEB-INF\classes\product\productBean.java
+D:\APPLICATION\BILLING\billing\WEB-INF\classes\user\userBean.java
+D:\APPLICATION\BILLING\billing\WEB-INF\classes\util\DBConnectionManager.java

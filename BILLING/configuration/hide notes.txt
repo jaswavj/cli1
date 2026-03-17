@@ -1,0 +1,25 @@
+🔹 Hide Script (hide.bat)
+@echo off
+attrib +h +s "D:\APPLICATION\check"
+echo ✅ Billing software folder is now hidden.
+pause
+
+🔹 Unhide Script (unhide.bat)
+@echo off
+attrib -h -s "D:\APPLICATION\check"
+echo ✅ Billing software folder is now visible.
+pause
+
+🔹 How to Use
+
+Open Notepad.
+
+Paste the first script → save it as hide.bat.
+
+Paste the second script → save it as unhide.bat.
+
+Double-click hide.bat → your check folder disappears (hidden).
+
+Double-click unhide.bat → it comes back.
+
+✅ Your software will still run fine even when hidden.

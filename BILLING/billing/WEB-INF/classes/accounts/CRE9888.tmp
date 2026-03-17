@@ -1,0 +1,2480 @@
+package accounts;
+import java.sql.*;
+import java.util.*;
+import java.text.*;
+
+import com.sun.rowset.*; 	
+import javax.sql.rowset.*;
+import java.util.Date;
+
+public class AccountBean
+{
+
+   public AccountBean()
+   		{}
+      
+    public Connection check() throws java.sql.SQLException
+	   	{
+		return util.DBConnectionManager.getConnectionFromPool();
+		}
+
+
+//................................................................................................
+
+ // get all organisation details from ac_org table for  disp_org.jsp
+//................................................................................................
+
+
+public Vector dispOrgs() throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+		
+	Vector major = new Vector();
+
+	pt = con.prepareStatement("select * from acc_config_organisation");
+	rs =pt.executeQuery();
+	while(rs.next())
+		{
+
+		Vector vec = new Vector();
+
+			vec.addElement(rs.getString(1) );
+			vec.addElement(rs.getString(2) );
+			vec.addElement(rs.getString(3) );
+			vec.addElement(rs.getString(4) );
+			vec.addElement(rs.getString(5) );
+			vec.addElement(rs.getString(6) );
+
+		major.addElement(vec);
+
+		}
+		return major;
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+
+public Vector getMajorTypes() throws Exception
+ 	{
+
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	Vector vec = new Vector();
+	pt = con.prepareStatement("SELECT * FROM acc_config_maj_types ORDER BY NAME");
+	rs =pt.executeQuery();
+	while(rs.next())
+		{
+		Vector sub  = new Vector();
+		sub.addElement(rs.getString(1));
+		sub.addElement(rs.getString(2));
+		vec.addElement(sub);
+		}
+
+	return vec;
+
+	}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+
+public int getOrgId(String name) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+
+pt =con.prepareStatement("select id from acc_config_organisation where name = ?");
+pt.setString(1,name.trim());
+rs = pt.executeQuery();
+	if(rs.next())
+		return rs.getInt(1);
+return 0;
+
+	}
+
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+public Hashtable getTreeStructure(String org) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	int orgid = getOrgId(org);
+
+	Hashtable hash = new Hashtable();
+
+	pt = con.prepareStatement("SELECT * FROM acc_config_maj_types ORDER BY NAME");
+	rs =pt.executeQuery();
+	while(rs.next())
+		{
+			int type= rs.getInt(1);
+			Vector vec = getHeads(type,orgid);
+			hash.put(rs.getString(2),vec);
+		}
+
+	return hash;
+
+	}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+
+public Vector getHeads(int type,int orgid)throws 	Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	Vector vec = new Vector();
+
+
+	pt = con.prepareStatement("SELECT id,REPLACE(REPLACE(NAME,?,?),?,?),is_group FROM acc_config_head WHERE grp = 0 AND org_id = ? AND type_id = ? ORDER BY NAME");
+	pt.setString(1,"'");
+	pt.setString(2,"\\'");
+	pt.setString(3,"\"");
+	pt.setString(4,"\\'\\'");
+	pt.setInt(5,orgid);
+	pt.setInt(6,type);
+
+	rs =pt.executeQuery();
+		while(rs.next())
+			{
+
+		Hashtable hash = new Hashtable();
+		int id = rs.getInt(1);
+		String name = rs.getString(2);
+
+		Boolean group = new Boolean( rs.getBoolean(3) );
+
+		Vector keyvec = new Vector();
+
+		keyvec.addElement (name);
+		keyvec.addElement (group);
+
+
+		hash.put(keyvec,getSubs(id,orgid) );
+
+		vec.addElement(hash);
+
+			}
+
+	return vec;
+
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+public Vector getSubs(int gid,int orgid) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	Vector vec = new Vector();
+	pt = con.prepareStatement("SELECT id,REPLACE(REPLACE(NAME,?,?),?,?),is_group FROM acc_config_head WHERE grp = ? AND org_id = ? AND disp_type = ? ORDER BY NAME");
+	pt.setString(1,"'");
+	pt.setString(2,"\\'");
+	pt.setString(3,"\"");
+	pt.setString(4,"\\'\\'");
+	pt.setInt(5,gid);
+	pt.setInt(6,orgid);
+	pt.setString(7,"G");
+	rs = pt.executeQuery();
+
+		while(rs.next())
+			{
+			int iid = rs.getInt(1);
+			String name = rs.getString(2);
+			Boolean group = new Boolean( rs.getBoolean(3) );
+
+			Vector keyvec = new Vector();
+
+			keyvec.addElement (name);
+			keyvec.addElement (group);
+
+			Hashtable hash = new Hashtable();
+			hash.put( keyvec,getSubs(iid,orgid));
+			vec.addElement(hash);
+			}
+
+	return vec;
+
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+///////////////////////
+public Vector getHeadMonthlyDiscount(int head_id,int period_id)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		
+		Vector vec			= new Vector();
+		Hashtable cr_hash	= new Hashtable();
+		Hashtable db_hash	= new Hashtable();
+		int group_id		= 0;
+		int adv_head_id		= 6;
+		int due_head_id		= 181;
+		int cash_group		= 2;
+		int bank_group		= 3;
+		
+		pt = con.prepareStatement("select grp from acc_config_head where id=?");
+		pt.setInt(1,head_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+			group_id	= rs.getInt(1);
+		
+		//if(group_id != bank_group && group_id != cash_group && head_id != adv_head_id && head_id != due_head_id)
+			//{
+			pt = con.prepareStatement("select month(a.user_date),sum(c.amt) from acc_trans a,acc_trans_cr b,acc_trans_db c,acc_config_discounts d where a.id=b.tid and a.id=c.tid and c.headid=d.head_id and b.headid=? and a.period_id=? group by month(a.user_date)");
+			pt.setInt(1,head_id);
+			pt.setInt(2,period_id);
+			rs = pt.executeQuery();
+			while(rs.next())
+				db_hash.put(rs.getString(1),rs.getString(2));
+			
+			pt = con.prepareStatement("select month(a.user_date),sum(c.amt) from acc_trans a,acc_trans_db b,acc_trans_cr c,acc_config_discounts d where a.id=b.tid and a.id=c.tid and c.headid=d.head_id and b.headid=? and a.period_id=? group by month(a.user_date)");
+			pt.setInt(1,head_id);
+			pt.setInt(2,period_id);
+			rs = pt.executeQuery();
+			while(rs.next())
+				cr_hash.put(rs.getString(1),rs.getString(2));
+			//}
+		
+		vec.addElement(db_hash);
+		vec.addElement(cr_hash);
+		
+		return vec;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+///////////////////................
+public String getMajorAcc(String actype) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select name from acc_config_maj_types where id =? ");
+	pt.setString(1,actype);
+	rs =pt.executeQuery();
+	if(rs.next())
+		return rs.getString(1);
+	return null;
+
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+
+public String getHeadId(String head,String orgname) throws Exception
+		{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select id from acc_config_head where name = ? and org_id =? ");
+	pt.setString(1,head);
+	pt.setInt(2,getOrgId(orgname));
+	rs =pt.executeQuery();
+	if(rs.next())
+		return rs.getString(1);
+
+	return "";
+
+		}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+
+public boolean addHeadName(String name,String desc,String actype,String orgname,String head,String bal,String type,String is_grp,String is_secure,String head_code,int uid) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+
+		pt = con.prepareStatement("select id from acc_config_head where name = ? and org_id = ?");
+		pt.setString(1,name);
+		pt.setInt(2,getOrgId(orgname));
+		rs = pt.executeQuery();
+		if(rs.next())
+			return false;
+
+		int period_id = 0;
+	
+		pt = con.prepareStatement("select id from acc_config_org_periods where period_start <= ? and period_end  >=  ? and is_period_closed = ? and orgid = ? ");
+		pt.setDate(1,new java.sql.Date( System.currentTimeMillis() ) );
+		pt.setDate(2,new java.sql.Date( System.currentTimeMillis() ) );
+		pt.setBoolean(3,false);
+		pt.setInt(4,getOrgId(orgname));
+		rs  =  pt.executeQuery();
+		if(rs.next())
+			period_id = rs.getInt(1);
+		else
+			return false;
+
+		boolean is_sec = false;
+		if(is_secure !=null )
+			is_sec = true;
+
+		double ldgr_amt = 0;
+	
+		pt = con.prepareStatement("Insert into acc_config_head values(null,?,?,?,?,?,?,?,'G',?,?,?,?,?,?,?,?,1,?,0)");
+		pt.setString(1,name);
+		pt.setString(2,actype);
+		pt.setString(3,head);
+		pt.setInt(4,getOrgId(orgname));
+		pt.setString(5,desc);
+		if(type.equals("Dr"))
+			{
+			pt.setDouble( 6,Double.parseDouble(bal) );
+			pt.setDouble( 7,0);
+		
+			ldgr_amt = Double.parseDouble(bal);
+			}
+		else
+			{
+			pt.setDouble( 6,0);
+			pt.setDouble( 7,Double.parseDouble(bal));
+		
+			ldgr_amt= -Double.parseDouble(bal);
+			}
+			
+		pt.setDate(8,new java.sql.Date(System.currentTimeMillis()) );
+		pt.setTime(9,new java.sql.Time(System.currentTimeMillis()) );
+	
+		if(is_grp!=null)
+			pt.setBoolean(10,true);
+		else
+			pt.setBoolean(10,false);
+
+
+		pt.setBoolean(11,false);
+		pt.setDouble(12,ldgr_amt);
+		pt.setBoolean(13,is_sec);
+		pt.setInt(14,uid);
+		pt.setInt(15,period_id);
+		pt.setString(16,head_code);
+		pt.execute();
+
+		int head_id = 0;
+	
+		pt = con.prepareStatement("select id from acc_config_head where name = ? and org_id = ?");
+		pt.setString(1,name);
+		pt.setInt(2,getOrgId(orgname));
+		rs = pt.executeQuery();
+		if(rs.next())
+			head_id = rs.getInt(1);			
+
+		pt = con.prepareStatement("insert into acc_trans_period_totals values (null,?,?,?)");
+		pt.setInt(1,head_id);
+		pt.setInt(2,period_id);
+		pt.setDouble(3,ldgr_amt);
+	
+		pt.execute();
+		
+		if(actype.equals("6"))
+		{
+		pt = con.prepareStatement("insert into acc_config_debtors values (null,?,?,0,?,?,?,1,1)");
+		pt.setInt(1,head_id);
+		pt.setInt(2,getOrgId(orgname));
+		pt.setInt(3,uid);
+		pt.setDate(4,new java.sql.Date(System.currentTimeMillis()) );
+		pt.setTime(5,new java.sql.Time(System.currentTimeMillis()) );
+		pt.execute();	
+		}
+	
+		if(is_sec)
+			{
+			pt = con.prepareStatement("insert into acc_config_head_secured values (?,?,?,?,null)");
+			pt.setInt(1,head_id);
+			pt.setInt(2,uid);
+			pt.setDate(3,new java.sql.Date( System.currentTimeMillis() ) );
+			pt.setTime(4,new java.sql.Time( System.currentTimeMillis() ) );
+			pt.execute();
+			}
+		con.commit();
+		return true;
+		}
+	catch(Exception e)
+		{
+		System.out.println("Error "+e);
+		con.rollback();
+		throw e;	
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+////////////////////////////////
+public double getPeriodHeadOpeningBalance(int head_id,int period_id)throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		
+		double open_bal	= 0;
+		
+		pt = con.prepareStatement("select open_bal from acc_trans_period_totals where head_id=? and period_id=?");
+		pt.setInt(1,head_id);
+		pt.setInt(2,period_id);
+		rs = pt.executeQuery();
+		if(rs.next())
+			open_bal	= rs.getDouble(1);
+		
+		return open_bal;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+//////////////............
+public boolean addHeadName_companyAccount(String name,String desc,String actype,String orgname,String head,String bal,String type,String is_grp,String is_secure,int uid,int is_diff_charge) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		
+		pt = con.prepareStatement("select id from acc_config_head where name = ? and org_id = ?");
+		pt.setString(1,name);
+		pt.setInt(2,getOrgId(orgname));
+		rs = pt.executeQuery();
+		if(rs.next())
+			return false;
+	
+		int period_id = 0;
+	
+		int org_id = getOrgId(orgname);
+	
+		pt = con.prepareStatement("select id from acc_config_org_periods where period_start <= ? and period_end  >=  ? and is_period_closed = ? and orgid = ? ");
+		pt.setDate(1,new java.sql.Date( System.currentTimeMillis() ) );
+		pt.setDate(2,new java.sql.Date( System.currentTimeMillis() ) );
+		pt.setBoolean(3,false);
+		pt.setInt(4,org_id);
+		rs  =  pt.executeQuery();
+		if(rs.next())
+			period_id = rs.getInt(1);
+		else
+			return false;
+
+		boolean is_sec = false;
+		if(is_secure !=null )
+			is_sec = true;
+
+		double ldgr_amt = 0;
+
+		pt = con.prepareStatement("Insert into acc_config_head values(null,?,?,?,?,?,?,?,'G',?,?,?,?,?,?,?,?,1);");
+		pt.setString(1,name);
+		pt.setString(2,actype);
+		pt.setString(3,head);
+		pt.setInt(4,org_id);
+		pt.setString(5,desc);
+
+		if(type.equals("Dr"))
+			{
+			pt.setDouble( 6,Double.parseDouble(bal) );
+			pt.setDouble( 7,0);
+		
+			ldgr_amt = Double.parseDouble(bal);
+			}
+		else
+			{
+			pt.setDouble( 6,0);
+			pt.setDouble( 7,Double.parseDouble(bal));
+		
+			ldgr_amt= -Double.parseDouble(bal);
+			}
+		pt.setDate(8,new java.sql.Date(System.currentTimeMillis()) );
+		pt.setTime(9,new java.sql.Time(System.currentTimeMillis()) );
+	
+		if(is_grp!=null)
+			pt.setBoolean(10,true);
+		else
+			pt.setBoolean(10,false);
+
+
+		pt.setBoolean(11,true);
+		pt.setDouble(12,ldgr_amt);
+		pt.setBoolean(13,is_sec);
+		pt.setInt(14,uid);
+		pt.setInt(15,period_id);
+		pt.execute();
+
+		int head_id = 0;
+		pt = con.prepareStatement("select id from acc_config_head where name = ? and org_id = ?");
+		pt.setString(1,name);
+		pt.setInt(2,getOrgId(orgname));
+		rs = pt.executeQuery();
+		if(rs.next())
+			head_id = rs.getInt(1);
+	
+		pt = con.prepareStatement("insert into acc_trans_period_totals values (null,?,?,?)");
+		pt.setInt(1,head_id);
+		pt.setInt(2,period_id);
+		pt.setDouble(3,ldgr_amt);
+		pt.execute();
+	
+		pt = con.prepareStatement("insert into acc_config_debtors values (null,?,?,?,?,?,?,?,?) ");
+		pt.setInt(1,head_id);
+		pt.setInt(2,org_id);
+		pt.setBoolean(3,false);
+		pt.setInt(4,uid);
+		pt.setDate(5,new java.sql.Date( System.currentTimeMillis() ) );
+		pt.setTime(6,new java.sql.Time( System.currentTimeMillis() ) );
+		pt.setBoolean(7,true);
+		pt.setInt(8,is_diff_charge);
+		pt.execute();
+		
+		con.commit();
+		return true;
+		}
+	catch(Exception e)
+		{
+		con.rollback();
+		throw e;	
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+////////...............
+
+public boolean addHeadName_discountAccount(String name,String desc,String actype,String orgname,String head,String bal,String type,String is_grp,String is_secure,int uid) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+
+		pt = con.prepareStatement("select id from acc_config_head where name = ? and org_id = ?");
+		pt.setString(1,name);
+		pt.setInt(2,getOrgId(orgname));
+		rs = pt.executeQuery();
+		if(rs.next())
+			return false;
+
+		int period_id = 0;
+	
+		int org_id	= getOrgId(orgname);
+	
+		pt = con.prepareStatement("select id from acc_config_org_periods where period_start <= ? and period_end  >=  ? and is_period_closed = ? and orgid = ? ");
+		pt.setDate(1,new java.sql.Date( System.currentTimeMillis() ) );
+		pt.setDate(2,new java.sql.Date( System.currentTimeMillis() ) );
+		pt.setBoolean(3,false);
+		pt.setInt(4,org_id);
+		rs  =  pt.executeQuery();
+		if(rs.next())
+			period_id = rs.getInt(1);
+		else
+			return false;
+
+	boolean is_sec = false;
+		if(is_secure !=null )
+			is_sec = true;
+
+	double ldgr_amt = 0;
+
+	pt = con.prepareStatement("Insert into acc_config_head values(null,?,?,?,?,?,?,?,'G',?,?,?,?,?,?,?,?,1);");
+
+	pt.setString(1,name);
+	pt.setString(2,actype);
+	pt.setString(3,head);
+	pt.setInt(4,org_id); 
+	pt.setString(5,desc);
+
+if(type.equals("Dr"))
+	{
+	pt.setDouble( 6,Double.parseDouble(bal) );
+	pt.setDouble( 7,0);
+
+	ldgr_amt = Double.parseDouble(bal);
+
+	}
+	else
+	{
+	pt.setDouble( 6,0);
+	pt.setDouble( 7,Double.parseDouble(bal));
+
+	ldgr_amt= -Double.parseDouble(bal);
+	}
+
+	pt.setDate(8,new java.sql.Date(System.currentTimeMillis()) );
+	pt.setTime(9,new java.sql.Time(System.currentTimeMillis()) );
+
+	if(is_grp!=null)
+		pt.setBoolean(10,true);
+
+	else
+		pt.setBoolean(10,false);
+
+
+	pt.setBoolean(11,true);
+
+	pt.setDouble(12,ldgr_amt);
+
+	pt.setBoolean(13,is_sec);
+	pt.setInt(14,uid);
+	pt.setInt(15,period_id);
+
+	pt.execute();
+
+	int head_id = 0;
+
+	pt = con.prepareStatement("select id from acc_config_head where name = ? and org_id = ?");
+	pt.setString(1,name);
+	pt.setInt(2,getOrgId(orgname));
+	rs = pt.executeQuery();
+	if(rs.next())
+		head_id = rs.getInt(1);
+
+	pt = con.prepareStatement("insert into acc_trans_period_totals values (null,?,?,?)");
+	pt.setInt(1,head_id);
+	pt.setInt(2,period_id);
+	pt.setDouble(3,ldgr_amt);
+	pt.execute();
+	
+
+
+	pt = con.prepareStatement("insert into acc_config_discounts values (null,?,?,?,?,?,?,?) ");
+	pt.setInt(1,head_id);
+	pt.setInt(2,org_id);
+	pt.setBoolean(3,false);
+	pt.setInt(4,uid);
+	pt.setDate(5,new java.sql.Date( System.currentTimeMillis() ) );
+	pt.setTime(6,new java.sql.Time( System.currentTimeMillis() ) );
+	pt.setBoolean(7,true);
+	pt.execute();
+	
+
+	con.commit();
+	return true;
+
+	}
+	catch(Exception e)
+		{
+		con.rollback();
+		throw e;	
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+///////////////...............
+
+public boolean addHeadName_PharmaSupplier(String name,String desc,String actype,String orgname,String head,String bal,String type,String is_grp,String is_secure,int uid,int deal_id,String h_code) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+
+		//System.out.println("AA : "+name+"-:-"+orgname);
+		pt = con.prepareStatement("select id from acc_config_head where name = ? and org_id = ?");
+		pt.setString(1,name);
+		pt.setInt(2,getOrgId(orgname));
+		rs = pt.executeQuery();
+		if(rs.next())
+			return false;
+
+		int period_id	= 0;
+		int org_id 		= getOrgId(orgname);
+
+		pt = con.prepareStatement("select id from acc_config_org_periods where period_start <= ? and period_end  >=  ? and is_period_closed = ? and orgid = ? ");
+		pt.setDate(1,new java.sql.Date( System.currentTimeMillis() ) );
+		pt.setDate(2,new java.sql.Date( System.currentTimeMillis() ) );
+		pt.setBoolean(3,false);
+		pt.setInt(4,org_id);
+		rs  =  pt.executeQuery();
+		if(rs.next())
+			period_id = rs.getInt(1);
+		else
+			return false;
+
+
+		boolean is_sec = false;
+		if(is_secure !=null )
+			is_sec = true;
+
+		double ldgr_amt = 0;
+
+		pt = con.prepareStatement("Insert into acc_config_head values(null,?,?,?,?,?,?,?,'G',?,?,?,?,?,?,?,?,1,?)");
+		pt.setString(1,name);
+		pt.setString(2,actype);
+		pt.setString(3,head);
+		pt.setInt(4,org_id);
+		pt.setString(5,desc);
+
+		if(type.equals("Dr"))
+		{
+		pt.setDouble( 6,Double.parseDouble(bal) );
+		pt.setDouble( 7,0);
+		ldgr_amt = Double.parseDouble(bal);
+		}
+		else
+		{
+		pt.setDouble( 6,0);
+		pt.setDouble( 7,Double.parseDouble(bal));
+		ldgr_amt= -Double.parseDouble(bal);
+		}
+		pt.setDate(8,new java.sql.Date(System.currentTimeMillis()));
+		pt.setTime(9,new java.sql.Time(System.currentTimeMillis()));
+
+		if(is_grp!=null)
+		pt.setBoolean(10,true);
+		else
+		pt.setBoolean(10,false);
+
+		pt.setBoolean(11,true);
+		pt.setDouble(12,ldgr_amt);
+		pt.setBoolean(13,is_sec);
+		pt.setInt(14,uid);
+		pt.setInt(15,period_id);
+		pt.setString(16,h_code);
+		pt.execute();
+
+		int head_id = 0;
+		pt = con.prepareStatement("select id from acc_config_head where name = ? and org_id = ?");
+		pt.setString(1,name);
+		pt.setInt(2,getOrgId(orgname));
+		rs = pt.executeQuery();
+		if(rs.next())
+		head_id = rs.getInt(1);
+
+		pt = con.prepareStatement("insert into acc_trans_period_totals values (null,?,?,?)");
+		pt.setInt(1,head_id);
+		pt.setInt(2,period_id);
+		pt.setDouble(3,ldgr_amt);
+		pt.execute();
+
+		pt = con.prepareStatement("insert into acc_ph_config_supplier_heads values (null,?,?,?,?,?,?,?) ");
+		pt.setInt(1,head_id);
+		pt.setInt(2,org_id);
+		pt.setInt(3,deal_id);
+		pt.setDate(4,new java.sql.Date( System.currentTimeMillis() ) );
+		pt.setTime(5,new java.sql.Time( System.currentTimeMillis() ) );
+		pt.setInt(6,uid);
+		pt.setBoolean(7,true);
+		pt.execute();
+
+		if(is_sec)
+			{
+			pt = con.prepareStatement("insert into acc_config_head_secured values (?,?,?,?,null)");
+			pt.setInt(1,head_id);
+			pt.setInt(2,uid);
+			pt.setDate(3,new java.sql.Date( System.currentTimeMillis() ) );
+			pt.setTime(4,new java.sql.Time( System.currentTimeMillis() ) );
+			pt.execute();
+			}
+
+		con.commit();
+		return true;
+		}
+	catch(Exception e)
+			{
+			System.out.println("Error Occured While Inserting Pharmacy Account Head "+e);	
+			con.rollback();
+			throw e;
+			}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+
+		if(con!= null)
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;
+			}
+		}
+	}
+
+////////////////////////////////////////////////////
+public boolean addHeadName_generalSupplier(String name,String desc,String actype,String orgname,String head,String bal,String type,String is_grp,String is_secure,int uid,int deal_id) throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select id from acc_config_head where name = ? and org_id = ?");
+	pt.setString(1,name);
+	pt.setInt(2,getOrgId(orgname));
+	 rs = pt.executeQuery();
+	if(rs.next())
+		return false;
+
+	int period_id = 0;
+
+	int org_id = getOrgId(orgname);
+
+	pt = con.prepareStatement("select id from acc_config_org_periods where period_start <= ? and period_end  >=  ? and is_period_closed = ? and orgid = ? ");
+	pt.setDate(1,new java.sql.Date( System.currentTimeMillis() ) );
+	pt.setDate(2,new java.sql.Date( System.currentTimeMillis() ) );
+	pt.setBoolean(3,false);
+	pt.setInt(4,org_id);
+	rs  =  pt.executeQuery();
+	if(rs.next())
+		period_id = rs.getInt(1);
+
+	else
+		return false;
+
+	boolean is_sec = false;
+		if(is_secure !=null )
+			is_sec = true;
+
+	double ldgr_amt = 0;
+
+	pt = con.prepareStatement("Insert into acc_config_head values(null,?,?,?,?,?,?,?,'G',?,?,?,?,?,?,?,?,1);");
+
+	pt.setString(1,name);
+	pt.setString(2,actype);
+	pt.setString(3,head);
+	pt.setInt(4,org_id);
+	pt.setString(5,desc);
+
+	if(type.equals("Dr"))
+		{
+		pt.setDouble( 6,Double.parseDouble(bal) );
+		pt.setDouble( 7,0);
+
+		ldgr_amt = Double.parseDouble(bal);
+
+		}
+	else
+		{
+		pt.setDouble( 6,0);
+		pt.setDouble( 7,Double.parseDouble(bal));
+
+		ldgr_amt= -Double.parseDouble(bal);
+		}
+
+	pt.setDate(8,new java.sql.Date(System.currentTimeMillis()) );
+	pt.setTime(9,new java.sql.Time(System.currentTimeMillis()) );
+
+	if(is_grp!=null)
+		pt.setBoolean(10,true);
+
+	else
+		pt.setBoolean(10,false);
+
+
+	pt.setBoolean(11,true);
+
+	pt.setDouble(12,ldgr_amt);
+
+	pt.setBoolean(13,is_sec);
+	pt.setInt(14,uid);
+	pt.setInt(15,period_id);
+
+	pt.execute();
+
+	int head_id = 0;
+
+	pt = con.prepareStatement("select id from acc_config_head where name = ? and org_id = ?");
+	pt.setString(1,name);
+	pt.setInt(2,getOrgId(orgname));
+	rs = pt.executeQuery();
+	if(rs.next())
+		head_id = rs.getInt(1);
+
+	pt = con.prepareStatement("insert into acc_trans_period_totals values (null,?,?,?)");
+	pt.setInt(1,head_id);
+	pt.setInt(2,period_id);
+	pt.setDouble(3,ldgr_amt);
+	pt.execute();
+	
+
+
+	pt = con.prepareStatement("insert into acc_gn_config_supplier_heads values (null,?,?,?,?,?,?,?) ");
+	pt.setInt(1,head_id);
+	pt.setInt(2,org_id);
+	pt.setInt(3,deal_id);
+	pt.setDate(4,new java.sql.Date( System.currentTimeMillis() ) );
+	pt.setTime(5,new java.sql.Time( System.currentTimeMillis() ) );
+	pt.setInt(6,uid);
+	pt.setBoolean(7,true);
+	pt.execute();
+	
+
+
+	if(is_sec)
+		{
+		pt = con.prepareStatement("insert into acc_config_head_secured values (?,?,?,?,null)");
+		pt.setInt(1,head_id);
+		pt.setInt(2,uid);
+		pt.setDate(3,new java.sql.Date( System.currentTimeMillis() ) );
+		pt.setTime(4,new java.sql.Time( System.currentTimeMillis() ) );
+		pt.execute();
+		}
+	con.commit();
+	return true;
+	}
+	catch(Exception e)
+		{
+		con.rollback();
+		throw e;	
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+////////////////////////.................
+public Vector isEditable(String actype,String org,String head,int uid) throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	Vector vec = new Vector();
+	java.sql.Date start = null;
+	java.sql.Date end  = null;
+
+	pt = con.prepareStatement("select period_start,period_end from acc_config_organisation a,acc_config_org_periods b where a.id = b.orgid and b.is_period_closed = ? and a.name = ?");
+	pt.setBoolean(1,false);
+	pt.setString(2,org);
+	rs = pt.executeQuery();
+	if(rs.next())
+		{
+		start = rs.getDate(1);
+		end = rs.getDate(2);
+		}
+	else
+		return vec;
+
+
+
+	pt = con.prepareStatement("select a.id,a.opn_Dr,a.opn_Cr,a.head_desc,is_sec from acc_config_head a,acc_config_organisation b where a.org_id=b.id and b.name =? and a.name = ? and a.type_id =? and a.create_date between ? and ? ");
+
+	pt.setString(1,org);
+	pt.setString(2,head);
+	pt.setInt(3,Integer.parseInt(actype));
+	pt.setDate(4,start);
+	pt.setDate(5,end);
+
+	rs = pt.executeQuery();
+		if(rs.next())
+			{
+			String head_id = rs.getString(1);
+			vec.addElement(head_id);
+			vec.addElement(rs.getString(2));
+			vec.addElement(rs.getString(3));
+			vec.addElement(rs.getString(4));
+			boolean is_sec = rs.getBoolean(5);
+			rs.close();
+			if(is_sec)
+				{
+				pt = con.prepareStatement("select id from acc_config_head_secured where head_id = ? and user_id = ? ");
+				pt.setString(1,head_id);
+				pt.setInt(2,uid);
+				rs = pt.executeQuery();
+					if(!rs.next())
+						vec.clear();
+				}
+
+				return vec;
+			}
+	return vec;
+}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+
+
+public void editHeadAttribs(String name,String desc,String headid,String bal,String type,double old_amt,String old_type) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	int period_id = 0;
+
+	pt = con.prepareStatement("select period_id from acc_config_head where id = ?");
+	pt.setInt(1,Integer.parseInt(headid));
+	rs  =  pt.executeQuery();
+	if(rs.next())
+		period_id = rs.getInt(1);
+	else
+		return;
+
+
+
+	pt = con.prepareStatement("update acc_config_head set name =?,head_desc =? ,opn_Dr =? ,opn_Cr  = ?  where id =?");
+
+	pt.setString(1,name);
+	pt.setString(2,desc);
+if(type.equals("Dr"))
+	{
+	pt.setDouble(3,Double.parseDouble(bal) );
+	pt.setDouble( 4,0);
+	}
+else
+	{
+	pt.setDouble(3,0);
+	pt.setDouble(4,Double.parseDouble(bal));
+	}
+	pt.setInt(5,Integer.parseInt(headid));
+	pt.executeUpdate();
+	
+
+	pt = con.prepareStatement("update acc_config_head set ldgr_total = ldgr_total + ?,ldgr_total = ldgr_total + ? where id = ?");
+
+	if( old_type.equals("D") )
+		{
+		pt.setDouble(1,-old_amt);
+		}
+	else if( old_type.equals("C") )
+		{
+		pt.setDouble(1,old_amt);
+		}
+
+	if(type.equals("Dr"))
+		{
+		pt.setDouble(2,Double.parseDouble(bal) );
+		}
+	else
+		{
+		pt.setDouble(2,-Double.parseDouble(bal) );
+		}
+
+	pt.setInt(3,Integer.parseInt(headid));
+
+
+	pt.executeUpdate();
+	
+
+
+	pt = con.prepareStatement("update acc_trans_period_totals set total=total + ?,total=total+? where head_id = ? and period_id = ?");
+	if( old_type.equals("D") )
+		{
+	pt.setDouble(1,-old_amt);
+		}
+	else if( old_type.equals("C") )
+		{
+	pt.setDouble(1,old_amt);
+		}
+
+	if(type.equals("Dr"))
+		{
+	pt.setDouble(2,Double.parseDouble(bal) );
+		}
+	else
+		{
+	pt.setDouble(2,-Double.parseDouble(bal) );
+		}
+
+	pt.setInt(3,Integer.parseInt(headid));
+	pt.setInt(4,period_id);
+	pt.executeUpdate();
+	
+	con.commit();
+
+	} // end od method
+	catch(Exception e)
+		{
+		con.rollback();
+		throw e;	
+		}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+
+
+	public String getOrgName(int id) throws Exception
+		{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select name from acc_config_organisation where id = ?");
+	pt.setInt(1,id);
+	rs = pt.executeQuery();
+	if(rs.next())
+
+		return 	rs.getString(1);
+
+	else
+		return null;
+
+
+		}
+		finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+public ResultSet getPostablePurchaseBills_Opticlas(int org_id) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con					= util.DBConnectionManager.getConnectionFromPool();
+		pt = con.prepareStatement("select b.name,a.invno,Date_format(a.invdate,'%d/%m/%y'),a.id,c.name,Date_format(a.enterdate,'%d/%m/%y'),a.total,a.ded_amt,a.net,b.id from ph_goods_receipt a,ph_dealers b,admin_users c,ph_config_stores d where a.deal_id = b.id and a.enteruserid = c.id and a.store_id = d.id and isedited_for_accounts =  ? and isinvoicerecieved = ? and is_approved=1 and d.org_id = ?");
+		pt.setBoolean(1,false);
+		pt.setBoolean(2,true);
+		pt.setInt(3,org_id);
+		CachedRowSet crs = new CachedRowSetImpl();
+		crs.populate(pt.executeQuery());	
+		return crs ;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+///////////////..............
+
+public ResultSet getPostableBillsSupplierHead_Opticlas(int deal_id) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select b.id,b.name from acc_ph_config_supplier_heads a,acc_config_head b where a.head_id=b.id and deal_id=?");
+	pt.setInt(1,deal_id);
+
+CachedRowSet crs = new CachedRowSetImpl();
+	crs.populate(pt.executeQuery());	
+	return crs ;
+	}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+public ResultSet getPostablePurchaseBills_general(int org_id) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select b.name,a.invno,Date_format(a.invdate,'%d/%m/%y'),a.id,c.name,Date_format(a.enterdate,'%d/%m/%y'),a.total,a.ded_amt,a.net,b.id from gn_goods_receipt a,gn_dealers b,admin_users c,gn_config_stores d where a.deal_id = b.id and a.enteruserid = c.id and a.store_id = d.id and isedited_for_accounts =  ? and isinvoicerecieved = ? and a.is_approved=1 and d.org_id = ?");
+	pt.setBoolean(1,false);
+	pt.setBoolean(2,true);
+	pt.setInt(3,org_id);
+
+CachedRowSet crs = new CachedRowSetImpl();
+	crs.populate(pt.executeQuery());	
+	return crs ;
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+public ResultSet getPostableBillsSupplierHead_general(int deal_id) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select b.id,b.name from acc_gn_config_supplier_heads a,acc_config_head b where a.head_id=b.id and deal_id=?");
+	pt.setInt(1,deal_id);
+
+	CachedRowSet crs = new CachedRowSetImpl();
+	crs.populate(pt.executeQuery());	
+	return crs ;
+
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+///................................................
+public ResultSet getPurchaseBill_Opticals(int mrkey) throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select c.name,a.quantity,a.free,a.unitprice,a.totalamt,a.tax,a.disc,a.netamt,a.id,a.batch_id from ph_goods_receipt_details a,ph_batch b,ph_prods c where a.batch_id = b.id and b.prods_id = c.id and a.mr_id =?");
+	pt.setInt(1,mrkey);
+CachedRowSet crs = new CachedRowSetImpl();
+	crs.populate(pt.executeQuery());	
+	return crs ;
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+public ResultSet getPurchaseBill_general(int mrkey) throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("SELECT c.name,a.quantity,a.free,a.unitprice,a.totalamt,a.tax,a.disc,a.netamt,a.id,a.batch_id,d.name FROM gn_goods_receipt_details a,gn_batch b,gn_prods c,gn_generic d WHERE c.generic_id=d.id AND a.batch_id = b.id AND b.prods_id = c.id AND a.mr_id =?");
+	pt.setInt(1,mrkey);
+	CachedRowSet crs = new CachedRowSetImpl();
+	crs.populate(pt.executeQuery());	
+	return crs ;
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+
+///...................................................
+public ResultSet getPurchaseReturnBill_Opticals(int deal_id,int org_id) throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select id,debited_amt,amt_payable from acc_ph_goods_returns where amt_payable > 0 and deal_id = ? and isconfirmed = ? and org_id = ?");
+	pt.setInt(1,deal_id);
+	pt.setBoolean(2,true);
+	pt.setInt(3,org_id);
+CachedRowSet crs = new CachedRowSetImpl();
+	crs.populate(pt.executeQuery());	
+	return crs ;
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+//////////////////
+
+public ResultSet getPurchaseReturnBill_general(int deal_id,int org_id) throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select id,debited_amt,amt_payable from acc_gn_goods_returns where amt_payable > 0 and deal_id = ? and isconfirmed = ? and org_id = ?");
+	pt.setInt(1,deal_id);
+	pt.setBoolean(2,true);
+	pt.setInt(3,org_id);
+CachedRowSet crs = new CachedRowSetImpl();
+	crs.populate(pt.executeQuery());	
+	return crs ;
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+
+//////////////////.........
+public int getTotalReturnBills(int deal_id) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select count(*) from acc_ph_goods_returns where amt_payable > 0 and deal_id = ? and isconfirmed = ?");
+	pt.setInt(1,deal_id);
+	pt.setBoolean(2,true);
+	rs = pt.executeQuery();
+	if(rs.next())
+		return rs.getInt(1);
+	else
+		return 0;
+
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+public int getTotalReturnBills_general(int deal_id) throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select count(*) from acc_gn_goods_returns where amt_payable > 0 and deal_id = ? and isconfirmed = ?");
+	pt.setInt(1,deal_id);
+	pt.setBoolean(2,true);
+	rs = pt.executeQuery();
+	if(rs.next())
+		return rs.getInt(1);
+	else
+		return 0;
+
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+
+///....................................................
+public ResultSet getMiscCategories_Opticals() throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select id,name from acc_ph_supplier_bill_msc_category");
+CachedRowSet crs = new CachedRowSetImpl();
+	crs.populate(pt.executeQuery());	
+	return crs ;
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+public ResultSet getMiscCategories_general() throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select id,name from acc_gn_supplier_bill_msc_category");
+CachedRowSet crs = new CachedRowSetImpl();
+	crs.populate(pt.executeQuery());	
+	return crs ;
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+//////////////.............
+public int postBilltoAccounts(int org_id,int mrkey,int supid,String invno,String invdate,double total,double less,double debited_amt,double net,Vector container,Vector returns,int uid) throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	boolean is_debiting = false;
+
+	if(debited_amt > 0 )
+		is_debiting = true;
+
+	boolean is_inv_gr_same = true;
+
+	pt = con.prepareStatement("insert into acc_ph_supplier_bills values(?,null,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+	pt.setBoolean(1,is_inv_gr_same);
+	pt.setInt(2,supid);
+	pt.setString(3,invno);
+	pt.setString(4,invdate);
+	pt.setDouble(5,total);
+	pt.setDouble(6,less);
+	pt.setDouble(7,debited_amt);
+	pt.setDouble(8,net);
+	pt.setBoolean(9,is_debiting);
+	pt.setDate(10,new java.sql.Date(System.currentTimeMillis()) );
+	pt.setTime(11,new java.sql.Time(System.currentTimeMillis()) );
+	pt.setInt(12,uid);
+	pt.setBoolean(13,false);
+	pt.setDouble(14,0);
+	pt.setBoolean(15,true);
+	pt.setDouble(16,net);
+	pt.setBoolean(17,false);
+	pt.setInt(18,org_id);
+	pt.setDouble(19,net);
+	pt.setInt(20,mrkey);
+	pt.execute();
+	
+
+
+	int invid = 0;
+
+	pt = con.prepareStatement("select max(id) from 	acc_ph_supplier_bills ");
+	rs = pt.executeQuery();
+	if(rs.next())
+		invid = rs.getInt(1);
+
+
+
+	for(int i=0;i<container.size();i++)
+		{
+
+	Vector contents = (Vector) container.elementAt(i);
+
+	pt = con.prepareStatement("insert into acc_ph_supplier_bill_details values(null,?,?,?,?,?,?,?,?,?,?)");
+	pt.setInt(1,invid);
+	pt.setInt(2,Integer.parseInt		( contents.elementAt(1).toString() ) );
+	pt.setInt(3,Integer.parseInt		( contents.elementAt(2).toString() ) );
+	pt.setInt(4,Integer.parseInt		( contents.elementAt(3).toString() ) );
+	pt.setDouble(5,Double.parseDouble	( contents.elementAt(4).toString() ) );
+	pt.setDouble(6,Double.parseDouble	( contents.elementAt(5).toString() ) );
+	pt.setDouble(7,Double.parseDouble	( contents.elementAt(6).toString() ) );
+	pt.setDouble(8,Double.parseDouble	( contents.elementAt(7).toString() ) );
+	pt.setDouble(9,Double.parseDouble	( contents.elementAt(8).toString() ) );
+	pt.setInt(10,mrkey);
+	pt.execute();
+	
+
+		}
+
+
+
+	pt = con.prepareStatement("insert acc_ph_supplier_bill_grnote values(null,?,?)");
+ 	pt.setInt(1,invid);
+	pt.setInt(2,mrkey);
+	pt.execute();
+	
+
+
+	pt = con.prepareStatement("update ph_goods_receipt set isedited_for_accounts = ? where id = ?");
+	pt.setBoolean(1,true);
+	pt.setInt(2,mrkey);
+	pt.executeUpdate();
+	
+
+
+
+//code for returns
+
+
+	for(int i=0;i<returns.size();i++)
+		{
+
+		Vector in = (Vector)returns.elementAt(i);
+
+		int 	ret_id 	= Integer.parseInt(in.elementAt(0).toString());
+		double 	value	= Double.parseDouble(in.elementAt(1).toString());
+
+		pt = con.prepareStatement("update acc_ph_goods_returns set amt_payable = amt_payable - ? where id = ? ");
+		pt.setDouble(1,value);
+		pt.setInt(2,ret_id);
+		pt.executeUpdate();
+		
+
+		pt = con.prepareStatement("insert into acc_ph_supplier_preturns_debited values (null,?,?,?,?,?,?,?,?,?) ");
+		pt.setInt(1,ret_id);
+		pt.setDouble(2,value);
+		pt.setBoolean(3,true);
+		pt.setInt(4,invid);
+		pt.setInt(5,0); //accounts Number
+		pt.setDate(6,new java.sql.Date(System.currentTimeMillis()));
+		pt.setTime(7,new java.sql.Time(System.currentTimeMillis()));
+		pt.setInt(8,uid);
+		pt.setBoolean(9,false);
+		pt.execute();
+		}
+	con.commit();
+	return invid;
+	}
+	catch(Exception e)
+		{
+		con.rollback();
+		throw e;	
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+////////////////
+
+public int postBilltoAccounts_general(int org_id,int mrkey,int supid,String invno,String invdate,double total,double less,double debited_amt,double net,Vector container,Vector returns,int uid) throws Exception
+	{
+	
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	
+	boolean is_debiting = false;
+//System.out.println("Inv Date:"+invdate);
+
+	if(debited_amt > 0 )
+		is_debiting = true;
+
+	boolean is_inv_gr_same = true;
+
+	pt = con.prepareStatement("insert into acc_gn_supplier_bills values(?,null,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+	pt.setBoolean(1,is_inv_gr_same);
+	pt.setInt(2,supid);
+	pt.setString(3,invno);
+	pt.setString(4,invdate);
+	pt.setDouble(5,total);
+	pt.setDouble(6,less);
+	pt.setDouble(7,debited_amt);
+	pt.setDouble(8,net);
+	pt.setBoolean(9,is_debiting);
+	pt.setDate(10,new java.sql.Date(System.currentTimeMillis()) );
+	pt.setTime(11,new java.sql.Time(System.currentTimeMillis()) );
+	pt.setInt(12,uid);
+	pt.setBoolean(13,false);
+	pt.setDouble(14,0);
+	pt.setBoolean(15,true);
+	pt.setDouble(16,net);
+	pt.setBoolean(17,false);
+	pt.setInt(18,org_id);
+	pt.setDouble(19,net);
+	pt.setInt(20,mrkey);
+	pt.execute();
+	
+
+	int invid = 0;
+
+	pt = con.prepareStatement("select max(id) from 	acc_gn_supplier_bills ");
+	rs = pt.executeQuery();
+	if(rs.next())
+		invid = rs.getInt(1);
+
+
+	for(int i=0;i<container.size();i++)
+		{
+
+	Vector contents = (Vector) container.elementAt(i);
+
+	pt = con.prepareStatement("insert into acc_gn_supplier_bill_details values(null,?,?,?,?,?,?,?,?,?,?)");
+	pt.setInt(1,invid);
+	pt.setInt(2,Integer.parseInt		( contents.elementAt(1).toString() ) );
+	pt.setInt(3,Integer.parseInt		( contents.elementAt(2).toString() ) );
+	pt.setInt(4,Integer.parseInt		( contents.elementAt(3).toString() ) );
+	pt.setDouble(5,Double.parseDouble	( contents.elementAt(4).toString() ) );
+	pt.setDouble(6,Double.parseDouble	( contents.elementAt(5).toString() ) );
+	pt.setDouble(7,Double.parseDouble	( contents.elementAt(6).toString() ) );
+	pt.setDouble(8,Double.parseDouble	( contents.elementAt(7).toString() ) );
+	pt.setDouble(9,Double.parseDouble	( contents.elementAt(8).toString() ) );
+	pt.setInt(10,mrkey);
+	pt.execute();
+	
+    	}
+
+
+
+	pt = con.prepareStatement("insert acc_gn_supplier_bill_grnote values(null,?,?)");
+ 	pt.setInt(1,invid);
+	pt.setInt(2,mrkey);
+	pt.execute();
+	
+
+
+	pt = con.prepareStatement("update gn_goods_receipt set isedited_for_accounts = ? where id = ?");
+	pt.setBoolean(1,true);
+	pt.setInt(2,mrkey);
+	pt.executeUpdate();
+	
+
+
+
+//code for returns
+
+
+	for(int i=0;i<returns.size();i++)
+		{
+
+		Vector in = (Vector)returns.elementAt(i);
+
+		int 	ret_id 	= Integer.parseInt(in.elementAt(0).toString());
+		double 	value	= Double.parseDouble(in.elementAt(1).toString());
+
+		pt = con.prepareStatement("update acc_gn_goods_returns set amt_payable = amt_payable - ? where id = ? ");
+		pt.setDouble(1,value);
+		pt.setInt(2,ret_id);
+		pt.executeUpdate();
+		
+
+		pt = con.prepareStatement("insert into acc_gn_supplier_preturns_debited values (null,?,?,?,?,?,?,?,?,?) ");
+		pt.setInt(1,ret_id);
+		pt.setDouble(2,value);
+		pt.setBoolean(3,true);
+		pt.setInt(4,invid);
+		pt.setInt(5,0); //accounts Number
+		pt.setDate(6,new java.sql.Date(System.currentTimeMillis()));
+		pt.setTime(7,new java.sql.Time(System.currentTimeMillis()));
+		pt.setInt(8,uid);
+		pt.setBoolean(9,false);
+		pt.execute();
+		}
+	con.commit();
+	return invid;
+	}
+	catch(Exception e)
+		{
+		con.rollback();
+		throw e;	
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+
+
+//////////////............
+
+public ResultSet getSuppliersPendingBills_Opticals(int deal_id) throws Exception
+	{
+	Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try
+		{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+		pt = con.prepareStatement("select invno,date_format(invdate,'%d/%m/%Y'),net,date_format(posted_date,'%d/%m/%Y'),pending_amt,id from acc_ph_supplier_bills where deal_id = ? and pending_amt > 0 ");
+		pt.setInt(1,deal_id);
+		CachedRowSet crs = new CachedRowSetImpl();
+		crs.populate(pt.executeQuery());	
+		return crs ;
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+	}
+///////////////////.................
+public String getSupplierName_Opticals(int deal_id) throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select name from ph_dealers where id = ?");
+	pt.setInt(1,deal_id);
+	rs = pt.executeQuery();
+	if(rs.next())
+		return rs.getString(1);
+
+	return "None";
+
+
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+
+public ResultSet getSuppliersPendingBills_general(int deal_id) throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select invno,date_format(invdate,'%d/%m/%Y'),net,date_format(posted_date,'%d/%m/%Y'),pending_amt,id from acc_gn_supplier_bills where deal_id = ? and pending_amt > 0 ");
+	pt.setInt(1,deal_id);
+	CachedRowSet crs = new CachedRowSetImpl();
+	crs.populate(pt.executeQuery());	
+	return crs ;
+	}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+///////////////////.................
+public String getSupplierName_general(int deal_id) throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+	pt = con.prepareStatement("select name from gn_dealers where id = ?");
+	pt.setInt(1,deal_id);
+	rs = pt.executeQuery();
+	if(rs.next())
+		return rs.getString(1);
+
+	return "None";
+
+
+	}
+finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+
+//////////////////....................
+public void enterPayment_Opticals(double total,Vector paid_bills,int dealid,int uid) throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+
+	
+	pt = con.prepareStatement("insert into acc_ph_supplier_bill_paid values(null,0,?,?,?,?,?)");
+	pt.setInt(1,dealid);
+	pt.setDouble(2,total);
+	pt.setDate(3,new java.sql.Date(System.currentTimeMillis()));
+	pt.setTime(4,new java.sql.Time(System.currentTimeMillis()));
+	pt.setInt(5,uid);
+	pt.execute();
+	
+
+	int paid_no = 0;
+
+	pt = con.prepareStatement("select max(id) from acc_ph_supplier_bill_paid");
+	rs = pt.executeQuery();
+	if(rs.next())
+		paid_no = rs.getInt(1);
+
+
+
+	for(int i=0;i<paid_bills.size();i++)
+		{
+
+	Vector bill = (Vector)paid_bills.elementAt(i);
+
+	int billid = Integer.parseInt( bill.elementAt(0).toString() );
+	pt = con.prepareStatement("update acc_ph_supplier_bills set is_pending = ?,pending_amt = ? where id = ?");
+	pt.setBoolean(1,!((Boolean)bill.elementAt(2)).booleanValue());
+	pt.setDouble(2,((Double)bill.elementAt(3)).doubleValue());
+	pt.setInt(3,billid);
+	pt.executeUpdate();
+	
+
+	pt = con.prepareStatement("insert into acc_ph_supplier_bill_paid_details values (null,?,?,?)");
+	pt.setInt(1,paid_no);
+	pt.setInt(2,billid);
+
+//System.out.println("bill.elementAt(1)  "+bill.elementAt(1) );
+	pt.setDouble(3,Double.parseDouble(bill.elementAt(1).toString()));
+	pt.execute();
+		}
+	con.commit();
+	}
+	catch(Exception e)
+		{
+		con.rollback();
+		throw e;	
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
+      		try	 { pt.close(); } catch (SQLException e) { ; }
+      		pt = null;
+			}
+		    		
+		if(con!= null)			
+			{
+			try{con.close();}catch(Exception e){}
+			con = null;	
+			}
+		}
+}
+////////////////
+
+public void enterPayment_general(double total,Vector paid_bills,int dealid,int uid) throws Exception
+	{
+			Connection con 			= null;
+	PreparedStatement pt 	= null;
+	ResultSet rs			= null;
+	try{
+		con						= util.DBConnectionManager.getConnectionFromPool();
+
+
+
+	pt = con.prepareStatement("insert into acc_gn_supplier_bill_paid values(null,0,?,?,?,?,?)");
+	pt.setInt(1,dealid);
+	pt.setDouble(2,total);
+	pt.setDate(3,new java.sql.Date(System.currentTimeMillis()));
+	pt.setTime(4,new java.sql.Time(System.currentTimeMillis()));
+	pt.setInt(5,uid);
+	pt.execute();
+	
+
+	int paid_no = 0;
+
+	pt = con.prepareStatement("select max(id) from acc_gn_supplier_bill_paid");
+	rs = pt.executeQuery();
+	if(rs.next())
+		paid_no = rs.getInt(1);
+
+
+
+	for(int i=0;i<paid_bills.size();i++)
+		{
+
+	Vector bill = (Vector)paid_bills.elementAt(i);
+
+	int billid = Integer.parseInt( bill.elementAt(0).toString() );
+	pt = con.prepareStatement("update acc_gn_supplier_bills set is_pending = ?,pending_amt = ? where id = ?");
+	pt.setBoolean(1,!((Boolean)bill.elementAt(2)).booleanValue());
+	pt.setDouble(2,((Double)bill.elementAt(3)).doubleValue());
+	pt.setInt(3,billid);
+	pt.executeUpdate();
+	
+
+	pt = con.prepareStatement("insert into acc_gn_supplier_bill_paid_details values (null,?,?,?)");
+	pt.setInt(1,paid_no);
+	pt.setInt(2,billid);
+
+//System.out.println("bill.elementAt(1)  "+bill.elementAt(1) );
+	pt.setDouble(3,Double.parseDouble(bill.elementAt(1).toString()));
+	pt.execute();
+	
+
+
+		}
+	con.commit();
+	}
+	catch(Exception e)
+		{
+		con.rollback();
+		throw e;	
+		}
+	finally
+		{
+		if (rs != null)
+			{
+      		try	 { rs.close(); } catch (SQLException e) { ; }
+      		rs = null;
+			}
+			
+		if (pt != null)
+			{
